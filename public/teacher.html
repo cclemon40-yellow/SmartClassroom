@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>教師控制台</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-dark text-white">
+    <nav class="navbar navbar-dark bg-primary shadow-sm mb-4">
+        <div class="container-fluid">
+            <button class="navbar-toggler" type="button" data-bs-toggle="offcanvas" data-bs-target="#teacherSidebar">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <span class="navbar-brand mx-auto font-monospace">TEACHER DASHBOARD</span>
+            <button onclick="handleLogout()" class="btn btn-danger btn-sm">登出</button>
+        </div>
+    </nav>
+
+    <div class="offcanvas offcanvas-start bg-dark text-white" tabindex="-1" id="teacherSidebar">
+        <div class="offcanvas-header border-bottom border-secondary">
+            <h5 class="offcanvas-title">教師設定</h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas"></button>
+        </div>
+        <div class="offcanvas-body">
+            <div class="mb-4 text-center">
+                <h4 id="sidebarName">載入中...</h4>
+                <p class="text-warning small">身分：授課教師</p>
+            </div>
+            <hr>
+            <div class="mb-3">
+                <label class="form-label small text-secondary">新使用者名稱</label>
+                <input type="text" id="newNameInput" class="form-control bg-dark text-white border-secondary mb-2">
+                <label class="form-label small text-secondary">確認目前密碼</label>
+                <input type="password" id="currentPasswordInput" class="form-control bg-dark text-white border-secondary mb-3">
+                <button onclick="updateProfile()" class="btn btn-warning w-100">確認修改</button>
+            </div>
+            
+            <div class="mt-4">
+                <button class="btn btn-outline-info btn-sm w-100 mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#passwordCollapse">
+                    想要修改密碼？
+                </button>
+                <div class="collapse" id="passwordCollapse">
+                    <div class="card card-body bg-dark border-secondary p-2">
+                        <label class="form-label small text-secondary">目前密碼</label>
+                        <input type="password" id="oldPwdInput" class="form-control form-control-sm bg-dark text-white border-secondary mb-2">
+                        <label class="form-label small text-secondary">新密碼</label>
+                        <input type="password" id="newPwdInput" class="form-control form-control-sm bg-dark text-white border-secondary mb-3">
+                        <button onclick="updatePassword()" class="btn btn-danger btn-sm w-100">確認重設密碼</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container mt-4">
+        <div id="lobbySection" class="card bg-secondary p-5 shadow text-center">
+            <h2>開始一場新課堂</h2>
+            <div class="mx-auto mt-4" style="max-width: 400px;">
+                <input type="text" id="classNameInput" class="form-control form-control-lg mb-3" placeholder="課堂名稱">
+                <button onclick="createClass()" class="btn btn-primary btn-lg w-100 shadow">建立教室</button>
+            </div>
+        </div>
+        <div id="dashboardSection" style="display:none;">
+            <div class="alert alert-info d-flex justify-content-between align-items-center shadow">
+                <div><h4>課堂代碼：<strong id="displayRoomCode" class="text-danger">------</strong></h4></div>
+                <button onclick="location.reload()" class="btn btn-outline-dark">結束</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        window.onload = () => {
+            if (localStorage.getItem('role') !== 'teacher') window.location.href = 'index.html';
+            document.getElementById('sidebarName').innerText = localStorage.getItem('display_name') || '老師';
+        };
+
+        async function updateProfile() {
+            const newName = document.getElementById('newNameInput').value;
+            const pwd = document.getElementById('currentPasswordInput').value;
+            if (!newName || !pwd) return alert("請填寫完整");
+            
+            const res = await fetch('/api/users/profile', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userId: localStorage.getItem('user_id'), newDisplayName: newName, currentPassword: pwd })
+            });
+            const data = await res.json();
+            if (res.ok) { 
+                alert(data.message);
+                localStorage.setItem('display_name', newName); 
+                location.reload(); 
+            } else { alert(data.error); }
+        }
+
+        async function updatePassword() {
+            const oldPwd = document.getElementById('oldPwdInput').value;
+            const newPwd = document.getElementById('newPwdInput').value;
+            if (!oldPwd || !newPwd) return alert("請填寫完整密碼資訊");
+
+            const res = await fetch('/api/users/password', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userId: localStorage.getItem('user_id'), currentPassword: oldPwd, newPassword: newPwd })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alert(data.message);
+                handleLogout(); // 密碼改完強迫重登
+            } else { alert(data.error); }
+        }
+
+        async function createClass() {
+            const className = document.getElementById('classNameInput').value;
+            if (!className) return alert("請輸入名稱");
+            const res = await fetch('/api/rooms/create', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ teacher_id: localStorage.getItem('user_id'), class_name: className })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                document.getElementById('displayRoomCode').innerText = data.room_code;
+                document.getElementById('lobbySection').style.display = 'none';
+                document.getElementById('dashboardSection').style.display = 'block';
+            }
+        }
+        function handleLogout() { localStorage.clear(); window.location.href = 'index.html'; }
+    </script>
+</body>
+</html>
