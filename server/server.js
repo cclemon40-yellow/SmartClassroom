@@ -1,38 +1,46 @@
+const express = require('express');
 const sqlite3 = require('sqlite3').verbose();
+const cors = require('cors');
 const path = require('path');
+const jwt = require('jsonwebtoken');
+
+const app = express();
+const PORT = 3000;
+const SECRET_KEY = "smart_classroom_key_2026"; // 你的專屬密鑰
+
+app.use(cors());
+app.use(express.json());
+app.use(express.static(path.join(__dirname, '../public')));
+
 const db = new sqlite3.Database(path.join(__dirname, 'database.sqlite'));
 
-db.serialize(() => {
-    db.run("PRAGMA foreign_keys = ON");
-    // 建立 Users 表
-    db.run(`CREATE TABLE IF NOT EXISTS Users (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        username TEXT UNIQUE NOT NULL,
-        password TEXT NOT NULL,
-        display_name TEXT NOT NULL,
-        role TEXT NOT NULL,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    )`);
-    // 建立 Rooms 表
-    db.run(`CREATE TABLE IF NOT EXISTS Rooms (
-        session_id INTEGER PRIMARY KEY AUTOINCREMENT,
-        room_code TEXT UNIQUE,
-        class_name TEXT NOT NULL,
-        teacher_id INTEGER NOT NULL,
-        status TEXT DEFAULT 'active',
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (teacher_id) REFERENCES Users(id)
-    )`);
-    // 建立 Focus_Logs 表
-    db.run(`CREATE TABLE IF NOT EXISTS Focus_Logs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        session_id INTEGER NOT NULL,
-        user_id INTEGER NOT NULL,
-        score INTEGER,
-        status TEXT NOT NULL,
-        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (session_id) REFERENCES Rooms(session_id),
-        FOREIGN KEY (user_id) REFERENCES Users(id)
-    )`);
-    console.log("✅ [Task 1 Success] 資料庫與三張核心資料表已建置完成！");
+// --- [API 1: 註冊] ---
+app.post('/api/register', (req, res) => {
+    const { username, password, display_name, role } = req.body;
+    const sql = `INSERT INTO Users (username, password, display_name, role) VALUES (?, ?, ?, ?)`;
+    
+    db.run(sql, [username, password, display_name, role], function(err) {
+        if (err) return res.status(400).json({ error: "帳號已被使用！" });
+        res.json({ message: "註冊成功！" });
+    });
 });
+
+// --- [API 2: 登入] ---
+app.post('/api/login', (req, res) => {
+    const { username, password } = req.body;
+    const sql = `SELECT * FROM Users WHERE username = ? AND password = ?`;
+
+    db.get(sql, [username, password], (err, user) => {
+        if (err || !user) return res.status(401).json({ error: "帳號或密碼錯誤" });
+
+        // 登入成功，發放 JWT 通行證
+        const token = jwt.sign(
+            { id: user.id, role: user.role, name: user.display_name },
+            SECRET_KEY,
+            { expiresIn: '24h' }
+        );
+        res.json({ message: "登入成功", token, role: user.role });
+    });
+});
+
+app.listen(PORT, () => console.log(`🚀 伺服器已啟動: http://localhost:${PORT}`));
