@@ -1,13 +1,15 @@
 {
   "name": "smartclassroom",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "智慧線上教室 - 專注度追蹤桌面系統",
+  "main": "main.js",
   "scripts": {
+    "start": "node server/server.js",
+    "electron": "electron .",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
-  "author": "",
+  "author": "蘇文杰",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
@@ -16,5 +18,8 @@
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",
     "sqlite3": "^6.0.1"
+  },
+  "devDependencies": {
+    "electron": "^41.1.1"
   }
 }

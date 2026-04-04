@@ -26,7 +26,6 @@ function generateRoomCode() {
 // A 區：帳號與安全管理
 // ==========================================
 
-// [API: 註冊]
 app.post('/api/register', async (req, res) => {
     const { username, password, display_name, role } = req.body;
     try {
@@ -39,54 +38,40 @@ app.post('/api/register', async (req, res) => {
     } catch (e) { res.status(500).json({ error: "伺服器錯誤" }); }
 });
 
-// [API: 登入]
 app.post('/api/login', (req, res) => {
     const { username, password } = req.body;
     db.get(`SELECT * FROM Users WHERE username = ?`, [username], async (err, user) => {
         if (err || !user) return res.status(401).json({ error: "帳號不存在" });
         const isMatch = await bcrypt.compare(password, user.password);
         if (!isMatch) return res.status(401).json({ error: "密碼錯誤" });
-
         const token = jwt.sign({ id: user.id, role: user.role }, SECRET_KEY, { expiresIn: '24h' });
         res.json({ token, role: user.role, display_name: user.display_name, user_id: user.id });
     });
 });
 
-// [API: 修改個人名稱 - 需驗證密碼]
 app.put('/api/users/profile', async (req, res) => {
     const { userId, newDisplayName, currentPassword } = req.body;
-    
     db.get(`SELECT password FROM Users WHERE id = ?`, [userId], async (err, user) => {
         if (err || !user) return res.status(404).json({ error: "找不到使用者" });
-
         const isMatch = await bcrypt.compare(currentPassword, user.password);
-        if (!isMatch) return res.status(401).json({ error: "原密碼錯誤，拒絕修改" });
-
+        if (!isMatch) return res.status(401).json({ error: "原密碼錯誤" });
         db.run(`UPDATE Users SET display_name = ? WHERE id = ?`, [newDisplayName, userId], (err) => {
             if (err) return res.status(500).json({ error: "修改失敗" });
-            res.json({ message: "代號修改成功！" });
+            res.json({ message: "修改成功！" });
         });
     });
 });
 
-// [API: 修改密碼]
 app.put('/api/users/password', async (req, res) => {
     const { userId, currentPassword, newPassword } = req.body;
-
-    if (!userId || !currentPassword || !newPassword) {
-        return res.status(400).json({ error: "請填寫完整資訊" });
-    }
-
     db.get(`SELECT password FROM Users WHERE id = ?`, [userId], async (err, user) => {
         if (err || !user) return res.status(404).json({ error: "找不到使用者" });
-
         const isMatch = await bcrypt.compare(currentPassword, user.password);
-        if (!isMatch) return res.status(401).json({ error: "原密碼錯誤，拒絕修改" });
-
+        if (!isMatch) return res.status(401).json({ error: "原密碼錯誤" });
         const hashedNewPassword = await bcrypt.hash(newPassword, 10);
         db.run(`UPDATE Users SET password = ? WHERE id = ?`, [hashedNewPassword, userId], (err) => {
             if (err) return res.status(500).json({ error: "密碼更新失敗" });
-            res.json({ message: "密碼已成功變更！請重新登入。" });
+            res.json({ message: "密碼更新成功！" });
         });
     });
 });
@@ -95,11 +80,9 @@ app.put('/api/users/password', async (req, res) => {
 // B 區：房間與課堂管理
 // ==========================================
 
-// [API: 教師開課]
 app.post('/api/rooms/create', (req, res) => {
     const { teacher_id, class_name } = req.body;
     const roomCode = generateRoomCode();
-    // 這裡必須用 function(err) 才能拿得到 this.lastID
     db.run(`INSERT INTO Rooms (room_code, class_name, teacher_id, status) VALUES (?, ?, ?, 'active')`, 
     [roomCode, class_name, teacher_id], function(err) {
         if (err) return res.status(500).json({ error: "開課失敗" });
@@ -107,13 +90,77 @@ app.post('/api/rooms/create', (req, res) => {
     });
 });
 
-// [API: 學生加入]
 app.post('/api/rooms/join', (req, res) => {
     const { room_code } = req.body;
     db.get(`SELECT * FROM Rooms WHERE room_code = ? AND status = 'active'`, [room_code], (err, room) => {
-        if (err || !room) return res.status(404).json({ error: "代碼無效或課堂已結束" });
+        if (err || !room) return res.status(404).json({ error: "代碼無效" });
         res.json({ session_id: room.session_id, class_name: room.class_name });
     });
+});
+
+app.post('/api/rooms/end', (req, res) => {
+    const { session_id } = req.body;
+    const sql = `UPDATE Rooms SET status = 'ended', room_code = NULL WHERE session_id = ?`;
+    db.run(sql, [session_id], function(err) {
+        if (err) return res.status(500).json({ error: "結課失敗" });
+        res.json({ message: "代碼已回收" });
+    });
+});
+
+// ==========================================
+// C 區：數據傳輸與戰情室 (核心 Bug 修正區)
+// ==========================================
+
+// [C-1: 學生傳送紀錄]
+app.post('/api/logs', (req, res) => {
+    const { session_id, user_id, score, status } = req.body;
+    db.get(`SELECT status FROM Rooms WHERE session_id = ?`, [session_id], (err, room) => {
+        if (err || !room) return res.status(404).json({ error: "找不到房間" });
+        if (room.status === 'ended') return res.status(403).json({ error: "ROOM_CLOSED" });
+
+        const sql = `INSERT INTO Focus_Logs (session_id, user_id, score, status) VALUES (?, ?, ?, ?)`;
+        db.run(sql, [session_id, user_id, score, status], function(err) {
+            if (err) return res.status(500).json({ error: "紀錄失敗" });
+            res.json({ message: "更新成功" });
+        });
+    });
+});
+
+// [C-2: 教師取得即時數據 - 修正暫離判定]
+app.get('/api/logs/:session_id', (req, res) => {
+    const sessionId = req.params.session_id;
+    const sql = `
+        SELECT 
+            u.display_name, f.score, f.status, f.timestamp,
+            CAST(STRFTIME('%s', 'now') - STRFTIME('%s', f.timestamp) AS INTEGER) AS diff_seconds
+        FROM Focus_Logs f
+        JOIN Users u ON f.user_id = u.id
+        WHERE f.id IN (
+            SELECT MAX(id) FROM Focus_Logs WHERE session_id = ? GROUP BY user_id
+        )
+    `;
+
+    db.all(sql, [sessionId], (err, rows) => {
+        if (err) return res.status(500).json({ error: "讀取失敗" });
+
+        const processedLogs = rows.map(log => {
+            // 【修正關鍵】：若狀態為 On_Break，不執行 15 秒斷線判定
+            if (log.diff_seconds > 15 && log.status !== 'Left' && log.status !== 'On_Break') {
+                log.status = 'Offline';
+                log.score = null;
+            }
+            return log;
+        });
+        res.json(processedLogs);
+    });
+});
+
+// ==========================================
+// 系統初始化
+// ==========================================
+
+db.run(`UPDATE Rooms SET status = 'ended', room_code = NULL WHERE status = 'active'`, (err) => {
+    if (!err) console.log("🧹 系統重啟：已清理幽靈教室");
 });
 
 app.listen(PORT, () => {

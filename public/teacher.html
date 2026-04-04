@@ -2,8 +2,16 @@
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
-    <title>教師控制台</title>
+    <title>智慧教室 - 教師戰情室</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .status-focused { color: #198754; font-weight: bold; } 
+        .status-sleeping { color: #dc3545; font-weight: bold; } 
+        .status-absent { color: #dc3545; font-weight: bold; } 
+        .status-on-break { color: #ffc107; font-weight: bold; } 
+        .status-offline { color: #6c757d; font-style: italic; } 
+    </style>
 </head>
 <body class="bg-dark text-white">
     <nav class="navbar navbar-dark bg-primary shadow-sm mb-4">
@@ -12,7 +20,7 @@
                 <span class="navbar-toggler-icon"></span>
             </button>
             <span class="navbar-brand mx-auto font-monospace">TEACHER DASHBOARD</span>
-            <button onclick="handleLogout()" class="btn btn-danger btn-sm">登出</button>
+            <button id="navLogoutBtn" onclick="handleLogout()" class="btn btn-danger btn-sm shadow-sm">登出</button>
         </div>
     </nav>
 
@@ -21,33 +29,40 @@
             <h5 class="offcanvas-title">教師設定</h5>
             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas"></button>
         </div>
-        <div class="offcanvas-body">
-            <div class="mb-4 text-center">
-                <h4 id="sidebarName">載入中...</h4>
-                <p class="text-warning small">身分：授課教師</p>
-            </div>
-            <hr>
-            <div class="mb-3">
-                <label class="form-label small text-secondary">新使用者名稱</label>
-                <input type="text" id="newNameInput" class="form-control bg-dark text-white border-secondary mb-2">
-                <label class="form-label small text-secondary">確認目前密碼</label>
-                <input type="password" id="currentPasswordInput" class="form-control bg-dark text-white border-secondary mb-3">
-                <button onclick="updateProfile()" class="btn btn-warning w-100">確認修改</button>
-            </div>
-            
-            <div class="mt-4">
-                <button class="btn btn-outline-info btn-sm w-100 mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#passwordCollapse">
-                    想要修改密碼？
-                </button>
-                <div class="collapse" id="passwordCollapse">
-                    <div class="card card-body bg-dark border-secondary p-2">
-                        <label class="form-label small text-secondary">目前密碼</label>
-                        <input type="password" id="oldPwdInput" class="form-control form-control-sm bg-dark text-white border-secondary mb-2">
-                        <label class="form-label small text-secondary">新密碼</label>
-                        <input type="password" id="newPwdInput" class="form-control form-control-sm bg-dark text-white border-secondary mb-3">
-                        <button onclick="updatePassword()" class="btn btn-danger btn-sm w-100">確認重設密碼</button>
+        <div class="offcanvas-body d-flex flex-column">
+            <div>
+                <div class="mb-4 text-center">
+                    <h4 id="sidebarName">載入中...</h4>
+                    <p class="text-warning small">身分：授課教師</p>
+                </div>
+                <hr>
+                <div class="mb-3">
+                    <label class="form-label small text-secondary">新使用者名稱</label>
+                    <input type="text" id="newNameInput" class="form-control bg-dark text-white border-secondary mb-2">
+                    <label class="form-label small text-secondary">確認目前密碼</label>
+                    <input type="password" id="currentPasswordInput" class="form-control bg-dark text-white border-secondary mb-3">
+                    <button onclick="updateProfile()" class="btn btn-warning w-100 shadow-sm">確認修改</button>
+                </div>
+                
+                <div class="mt-4">
+                    <button class="btn btn-outline-info btn-sm w-100 mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#passwordCollapse">
+                        想要修改密碼？
+                    </button>
+                    <div class="collapse" id="passwordCollapse">
+                        <div class="card card-body bg-dark border-secondary p-2">
+                            <label class="form-label small text-secondary">目前密碼</label>
+                            <input type="password" id="oldPwdInput" class="form-control form-control-sm bg-dark text-white border-secondary mb-2">
+                            <label class="form-label small text-secondary">新密碼</label>
+                            <input type="password" id="newPwdInput" class="form-control form-control-sm bg-dark text-white border-secondary mb-3">
+                            <button onclick="updatePassword()" class="btn btn-danger btn-sm w-100 shadow-sm">確認重設密碼</button>
+                        </div>
                     </div>
                 </div>
+            </div>
+            
+            <div class="mt-auto pt-4">
+                <hr class="border-secondary">
+                <button onclick="handleLogout()" class="btn btn-outline-danger w-100">🚪 登出系統</button>
             </div>
         </div>
     </div>
@@ -56,20 +71,49 @@
         <div id="lobbySection" class="card bg-secondary p-5 shadow text-center">
             <h2>開始一場新課堂</h2>
             <div class="mx-auto mt-4" style="max-width: 400px;">
-                <input type="text" id="classNameInput" class="form-control form-control-lg mb-3" placeholder="課堂名稱">
+                <input type="text" id="classNameInput" class="form-control form-control-lg mb-3" placeholder="課堂名稱 (例如: 軟體工程)">
                 <button onclick="createClass()" class="btn btn-primary btn-lg w-100 shadow">建立教室</button>
             </div>
         </div>
+
         <div id="dashboardSection" style="display:none;">
             <div class="alert alert-info d-flex justify-content-between align-items-center shadow">
-                <div><h4>課堂代碼：<strong id="displayRoomCode" class="text-danger">------</strong></h4></div>
-                <button onclick="location.reload()" class="btn btn-outline-dark">結束</button>
+                <div>
+                    <h4 class="mb-1">課堂代碼：<strong id="displayRoomCode" class="text-danger fs-3">------</strong></h4>
+                    <span class="badge bg-primary">即時監控中</span>
+                </div>
+                <button onclick="endClass()" class="btn btn-outline-dark fw-bold shadow-sm">結束課程並解散</button>
+            </div>
+
+            <div class="card bg-dark border-secondary shadow mt-4">
+                <div class="card-header border-secondary d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">即時學生動態</h5>
+                    <small class="text-secondary" id="lastUpdateTime">尚未更新</small>
+                </div>
+                <div class="card-body p-0">
+                    <table class="table table-dark table-hover mb-0 text-center align-middle">
+                        <thead>
+                            <tr class="text-secondary">
+                                <th>學生名稱</th>
+                                <th>即時分數</th>
+                                <th>目前狀態</th>
+                                <th>最後更新</th>
+                            </tr>
+                        </thead>
+                        <tbody id="studentTableBody">
+                            <tr><td colspan="4" class="text-muted py-4">等待學生加入...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
+        let currentSessionId = null;
+        let dashboardInterval = null;
+
         window.onload = () => {
             if (localStorage.getItem('role') !== 'teacher') window.location.href = 'index.html';
             document.getElementById('sidebarName').innerText = localStorage.getItem('display_name') || '老師';
@@ -80,7 +124,7 @@
             const pwd = document.getElementById('currentPasswordInput').value;
             if (!newName || !pwd) return alert("請填寫完整");
             
-            const res = await fetch('/api/users/profile', {
+            const res = await fetch('http://localhost:3000/api/users/profile', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ userId: localStorage.getItem('user_id'), newDisplayName: newName, currentPassword: pwd })
@@ -98,7 +142,7 @@
             const newPwd = document.getElementById('newPwdInput').value;
             if (!oldPwd || !newPwd) return alert("請填寫完整密碼資訊");
 
-            const res = await fetch('/api/users/password', {
+            const res = await fetch('http://localhost:3000/api/users/password', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ userId: localStorage.getItem('user_id'), currentPassword: oldPwd, newPassword: newPwd })
@@ -106,26 +150,146 @@
             const data = await res.json();
             if (res.ok) {
                 alert(data.message);
-                handleLogout(); // 密碼改完強迫重登
+                // 這裡會觸發智慧登出
+                handleLogout(); 
             } else { alert(data.error); }
+        }
+
+        // --- [修改點3] 智慧登出邏輯 (防呆升級) ---
+        async function handleLogout() { 
+            // 檢查是否還在開課中
+            if (currentSessionId) {
+                const forceEnd = confirm("⚠️ 警告：課程尚未結束！\n確定要登出嗎？這將會強制結束課程並踢出所有學生。");
+                if (!forceEnd) return; // 按下取消，留在原地
+
+                // 如果堅持登出，先送出結課 API
+                await fetch('http://localhost:3000/api/rooms/end', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ session_id: currentSessionId })
+                });
+                currentSessionId = null; // 清空避免觸發 beforeunload 警告
+            } else {
+                // 一般狀態登出
+                if (!confirm("確定要登出嗎？")) return;
+            }
+
+            // 安全清除資料並跳轉
+            localStorage.clear(); 
+            window.location.href = 'index.html'; 
         }
 
         async function createClass() {
             const className = document.getElementById('classNameInput').value;
             if (!className) return alert("請輸入名稱");
-            const res = await fetch('/api/rooms/create', {
+            
+            const res = await fetch('http://localhost:3000/api/rooms/create', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ teacher_id: localStorage.getItem('user_id'), class_name: className })
             });
             const data = await res.json();
+            
             if (res.ok) {
+                currentSessionId = data.session_id;
                 document.getElementById('displayRoomCode').innerText = data.room_code;
                 document.getElementById('lobbySection').style.display = 'none';
                 document.getElementById('dashboardSection').style.display = 'block';
+                
+                // [修改點4] 開課成功後，把右上角的登出按鈕隱藏
+                document.getElementById('navLogoutBtn').style.display = 'none';
+                
+                startDashboard();
             }
         }
-        function handleLogout() { localStorage.clear(); window.location.href = 'index.html'; }
+
+        async function endClass() {
+            if (!confirm("確定要結束課程嗎？這將會強制所有學生退出教室，代碼將被回收。")) return;
+
+            const res = await fetch('http://localhost:3000/api/rooms/end', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ session_id: currentSessionId })
+            });
+
+            if (res.ok) {
+                alert("課程已結束，代碼已成功回收！");
+                currentSessionId = null; 
+                location.reload(); 
+            } else {
+                alert("結課發生錯誤");
+            }
+        }
+
+        window.addEventListener('beforeunload', function (e) {
+            if (currentSessionId) {
+                e.preventDefault();
+                e.returnValue = ''; 
+            }
+        });
+
+        window.addEventListener('unload', function () {
+            if (currentSessionId) {
+                const data = JSON.stringify({ session_id: currentSessionId });
+                const blob = new Blob([data], { type: 'application/json' });
+                navigator.sendBeacon('http://localhost:3000/api/rooms/end', blob);
+            }
+        });
+
+        // --- 戰情室邏輯 (Task 5) ---
+        function startDashboard() {
+            fetchLatestData();
+            dashboardInterval = setInterval(fetchLatestData, 3000);
+        }
+
+        async function fetchLatestData() {
+            if (!currentSessionId) return;
+
+            try {
+                const res = await fetch(`http://localhost:3000/api/logs/${currentSessionId}`, {
+                    headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+                });
+                
+                if (res.ok) {
+                    const logs = await res.json();
+                    renderStudentTable(logs);
+                }
+            } catch (err) {
+                console.error("更新戰情室失敗", err);
+            }
+        }
+
+        function renderStudentTable(logs) {
+            const tbody = document.getElementById('studentTableBody');
+            document.getElementById('lastUpdateTime').innerText = `最後更新: ${new Date().toLocaleTimeString()}`;
+
+            if (!logs || logs.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="text-muted py-4">目前無學生資料</td></tr>';
+                return;
+            }
+
+            let html = '';
+            logs.forEach(log => {
+                let statusClass = '';
+                let displayStatus = log.status;
+                
+                if (log.status === 'Focused') { statusClass = 'status-focused'; displayStatus = '專注中'; }
+                else if (log.status === 'Sleeping') { statusClass = 'status-sleeping'; displayStatus = '打瞌睡'; }
+                else if (log.status === 'Absent') { statusClass = 'status-absent'; displayStatus = '人不在位子上'; }
+                else if (log.status === 'On_Break') { statusClass = 'status-on-break'; displayStatus = '☕ 暫離中'; }
+                else if (log.status === 'Offline') { statusClass = 'status-offline'; displayStatus = '⚠️ 失去連線'; }
+
+                html += `
+                    <tr>
+                        <td class="fw-bold">${log.display_name}</td>
+                        <td class="fs-5">${log.score !== null ? log.score + '%' : '--'}</td>
+                        <td class="${statusClass}">${displayStatus}</td>
+                        <td class="text-secondary small">${new Date(log.timestamp + 'Z').toLocaleTimeString()}</td>
+                    </tr>
+                `;
+            });
+            tbody.innerHTML = html;
+        }
     </script>
 </body>
 </html>
