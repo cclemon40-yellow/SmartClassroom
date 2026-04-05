@@ -188,7 +188,7 @@ async function forceUploadStatus(status, score) {
             },
             body: JSON.stringify({
                 session_id: currentSessionId,
-                user_id: localStorage.getItem('user_id'),
+                user_id: localStorage.getItem('id'),
                 score: status === 'On_Break' ? null : score,
                 status: status
             })
@@ -227,19 +227,16 @@ function handleClassEnded() {
 function startSyncLoop() {
     if (syncInterval) clearInterval(syncInterval);
     
-    // 🎯 關鍵：加入教室的瞬間，立刻發送第一筆「報到」資料！
     forceUploadStatus(userStatus, currentScore);
 
-    // 每 5 秒自動發送一次最新分數給老師
     syncInterval = setInterval(() => {
         if (!currentSessionId) {
             clearInterval(syncInterval);
             return;
         }
-        // 如果不是在暫離狀態，才持續發送 AI 算出來的分數
-        if (!isOnBreak) {
-            forceUploadStatus(userStatus, currentScore);
-        }
+        // 🚀 修改後：管你有沒有暫離，都要持續同步！
+        // 這樣暫離狀態才能傳出去，且關課指令才能傳進來
+        forceUploadStatus(userStatus, currentScore);
     }, 5000);
 }
 

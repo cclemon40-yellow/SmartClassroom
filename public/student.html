@@ -259,10 +259,18 @@
                 const data = await res.json();
                 if (res.ok) {
                     mySessionId = data.session_id;
+                    currentSessionId = data.session_id; // 🚀 補上這行，確保兩個變數都拿到 ID
+
                     document.getElementById('currentClassName').innerText = data.class_name;
                     document.getElementById('lobbySection').classList.add('d-none');
                     document.getElementById('classSection').classList.remove('d-none');
                     document.getElementById('navLogoutBtn').classList.add('d-none');
+
+                    // 🚀 關鍵修復：一定要呼叫這行，老師端才會開始收到每 5 秒一次的更新
+                    if (typeof startSyncLoop === 'function') {
+                        startSyncLoop();
+                    }
+
                     if (typeof startAICamera === 'function') {
                         startAICamera(data.session_id);
                     }
