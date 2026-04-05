@@ -250,8 +250,9 @@ function handleBreak() {
     breakEndTime = Date.now() + (5 * 60 * 1000);
     breakCooldownTime = Date.now() + (20 * 60 * 1000);
 
-    document.getElementById('breakBtn').style.display = 'none';
-    document.getElementById('returnBtn').style.display = 'inline-block';
+    // 🎯 關鍵修復：改用 classList 移除 d-none，按鈕才會真的現身！
+    document.getElementById('breakBtn').classList.add('d-none');
+    document.getElementById('returnBtn').classList.remove('d-none');
 
     forceUploadStatus("On_Break", null);
 }
@@ -259,8 +260,10 @@ function handleBreak() {
 function returnFromBreak() {
     isOnBreak = false;
     userStatus = "Focused";
-    document.getElementById('returnBtn').style.display = 'none';
-    document.getElementById('breakBtn').style.display = 'inline-block';
+
+    // 🎯 關鍵修復：切換回來
+    document.getElementById('returnBtn').classList.add('d-none');
+    document.getElementById('breakBtn').classList.remove('d-none');
 
     forceUploadStatus("Focused", 100);
 }
