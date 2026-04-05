@@ -3,20 +3,54 @@
 
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self' https://cdn.jsdelivr.net; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; connect-src 'self' http://localhost:3000 https://cdn.jsdelivr.net; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net;">
     <title>智慧教室 - 學生桌面端</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
+        /* 🚀 修復提示框層級：確保它比側邊欄更高 */
+        #sysMsg {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1100;
+            /* Bootstrap Offcanvas 是 1050，所以這裡設 1100 就能壓過去 */
+            width: 80%;
+            max-width: 400px;
+        }
+
         #video-container {
             position: relative;
             width: 640px;
+            height: 480px;
             margin: auto;
+            background-color: #111;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
         }
 
         #output_canvas {
-            border-radius: 10px;
-            border: 2px solid #444;
-            background-color: #000;
-            shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        #absentOverlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 10;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
         }
 
         .offcanvas {
@@ -26,6 +60,9 @@
 </head>
 
 <body class="bg-dark text-white">
+
+    <div id="sysMsg" class="alert d-none text-center p-2 mb-3 fw-bold shadow"></div>
+
     <nav class="navbar navbar-dark bg-secondary shadow-sm mb-4">
         <div class="container-fluid">
             <button class="navbar-toggler" type="button" data-bs-toggle="offcanvas" data-bs-target="#studentSidebar">
@@ -41,20 +78,35 @@
             <h5 class="offcanvas-title">個人帳戶設定</h5>
             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas"></button>
         </div>
+
         <div class="offcanvas-body d-flex flex-column">
             <div class="text-center mb-4">
                 <h4 id="sidebarName">載入中...</h4>
                 <p class="text-info small">身分：學生</p>
             </div>
             <hr class="border-secondary">
+
             <div class="mb-3">
                 <label class="form-label small text-secondary">修改顯示名稱</label>
-                <input type="text" id="newNameInput" class="form-control bg-dark text-white border-secondary mb-2">
-                <label class="form-label small text-secondary">目前密碼</label>
+                <input type="text" id="newNameInput" class="form-control bg-dark text-white border-secondary mb-2"
+                    placeholder="輸入新名稱">
+
+                <a class="text-info small text-decoration-none d-block mb-2" data-bs-toggle="collapse"
+                    href="#passwordCollapse">
+                    + 修改密碼 (點擊展開)
+                </a>
+                <div class="collapse" id="passwordCollapse">
+                    <input type="password" id="newPasswordInput"
+                        class="form-control bg-dark text-white border-secondary mb-2" placeholder="請輸入新密碼">
+                </div>
+
+                <label class="form-label small text-warning mt-3">請輸入「目前密碼」以確認身分 *</label>
                 <input type="password" id="currentPasswordInput"
-                    class="form-control bg-dark text-white border-secondary mb-3">
-                <button onclick="updateProfile()" class="btn btn-warning w-100">確認修改</button>
+                    class="form-control bg-dark text-white border-warning mb-3" placeholder="必填">
+
+                <button onclick="updateProfile()" class="btn btn-warning w-100 fw-bold">確認修改</button>
             </div>
+
             <div class="mt-auto pt-4">
                 <button onclick="handleLogout()" class="btn btn-outline-danger w-100">🚪 登出系統</button>
             </div>
@@ -62,16 +114,16 @@
     </div>
 
     <div class="container text-center">
-        <div id="lobbySection" class="card bg-secondary p-5 shadow">
+        <div id="lobbySection" class="card bg-secondary p-5 shadow mx-auto" style="max-width: 600px;">
             <h2 class="mb-4">加入即時課堂</h2>
-            <div class="input-group input-group-lg mx-auto" style="max-width: 450px;">
+            <div class="input-group input-group-lg">
                 <input type="text" id="roomCodeInput" class="form-control text-center font-monospace"
                     placeholder="請輸入 6 碼代碼">
                 <button onclick="joinClass()" class="btn btn-success px-4">加入教室</button>
             </div>
         </div>
 
-        <div id="classSection" style="display:none;">
+        <div id="classSection" class="d-none">
             <div class="row align-items-center mb-3 mx-auto" style="max-width: 640px;">
                 <div class="col-7 text-start">
                     <h3 class="text-info mb-1" id="currentClassName">載入中...</h3>
@@ -83,8 +135,7 @@
             </div>
 
             <div id="video-container">
-                <div id="absentOverlay"
-                    style="display:none; position:absolute; top:0; left:0; width:640px; height:480px; background:rgba(0,0,0,0.8); z-index:10; border-radius:10px; flex-direction: column; align-items: center; justify-content: center;">
+                <div id="absentOverlay" style="display:none;">
                     <h2 class="text-danger fw-bold">⚠️ 偵測不到人臉</h2>
                     <p class="text-white">請確保臉部在鏡頭範圍內</p>
                 </div>
@@ -95,15 +146,14 @@
             <div class="mt-4 d-flex justify-content-center gap-3">
                 <button id="breakBtn" class="btn btn-warning btn-lg px-4 shadow" onclick="handleBreak()">☕ 暫離
                     (5分鐘)</button>
-                <button id="returnBtn" class="btn btn-success btn-lg px-4 shadow" onclick="returnFromBreak()"
-                    style="display:none;">🏃‍♂️ 我回來了</button>
+                <button id="returnBtn" class="btn btn-success btn-lg px-4 shadow d-none"
+                    onclick="returnFromBreak()">🏃‍♂️ 我回來了</button>
                 <button class="btn btn-danger btn-lg px-4 shadow" onclick="leaveClass()">🚪 離開教室</button>
             </div>
         </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
 
@@ -120,45 +170,121 @@
             document.getElementById('sidebarName').innerText = localStorage.getItem('display_name');
         };
 
-        // --- 加入教室邏輯 ---
-        async function joinClass() {
-            const code = document.getElementById('roomCodeInput').value.toUpperCase();
-            if (!code) return alert("請輸入代碼");
+        function showMessage(msg, isSuccess) {
+            const msgBox = document.getElementById('sysMsg');
+            msgBox.className = `alert text-center p-2 mb-3 fw-bold shadow ${isSuccess ? 'alert-success text-success' : 'alert-danger text-danger'}`;
+            msgBox.innerText = msg;
+            msgBox.classList.remove('d-none');
+            setTimeout(() => { msgBox.classList.add('d-none'); }, 3000);
+        }
+
+        async function updateProfile() {
+            const newName = document.getElementById('newNameInput').value;
+            const newPassword = document.getElementById('newPasswordInput').value;
+            const currentPassword = document.getElementById('currentPasswordInput').value;
+
+            if (!currentPassword) {
+                showMessage("⚠️ 請輸入目前的密碼來確認您的身分！", false);
+                return;
+            }
+
+            if (!newName && !newPassword) {
+                showMessage("💡 您沒有填寫新名稱或新密碼喔！", false);
+                return;
+            }
 
             try {
-                const res = await fetch('http://localhost:3000/api/rooms/join', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ room_code: code })
+                // 🚀 核心修復：統一讀取 id 
+                const userId = localStorage.getItem('id');
+                const payload = {
+                    id: userId,
+                    current_password: currentPassword
+                };
+                if (newName) payload.display_name = newName;
+                if (newPassword) payload.new_password = newPassword;
+
+                const res = await fetch('http://localhost:3000/api/users/profile', {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${localStorage.getItem('token')}`
+                    },
+                    body: JSON.stringify(payload)
                 });
+
                 const data = await res.json();
 
                 if (res.ok) {
+                    showMessage("✅ 個人資料修改成功！", true);
+
+                    if (newName) {
+                        localStorage.setItem('display_name', newName);
+                        document.getElementById('sidebarName').innerText = newName;
+                    }
+
+                    // 清空輸入
+                    document.getElementById('newNameInput').value = '';
+                    document.getElementById('newPasswordInput').value = '';
+                    document.getElementById('currentPasswordInput').value = '';
+
+                    // 🚀 重點：如果改了密碼，強制登出重新登入
+                    if (newPassword) {
+                        showMessage("🔐 密碼已更改，系統將在 2 秒後強制登出！", true);
+                        setTimeout(forceLogout, 2000);
+                    }
+
+                } else {
+                    showMessage(`❌ 修改失敗：${data.error || data.message}`, false);
+                }
+            } catch (err) {
+                showMessage("伺服器連線失敗！", false);
+            }
+        }
+
+        async function joinClass() {
+            const code = document.getElementById('roomCodeInput').value.toUpperCase();
+            if (!code) {
+                showMessage("請輸入 6 碼代碼！", false);
+                return;
+            }
+            try {
+                const res = await fetch('http://localhost:3000/api/rooms/join', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${localStorage.getItem('token')}`
+                    },
+                    body: JSON.stringify({ room_code: code })
+                });
+                const data = await res.json();
+                if (res.ok) {
                     mySessionId = data.session_id;
                     document.getElementById('currentClassName').innerText = data.class_name;
-                    document.getElementById('lobbySection').style.display = 'none';
-                    document.getElementById('classSection').style.display = 'block';
-                    document.getElementById('navLogoutBtn').style.display = 'none';
-
-                    // 🚀 呼叫 app.js 中的 AI 啟動函式
+                    document.getElementById('lobbySection').classList.add('d-none');
+                    document.getElementById('classSection').classList.remove('d-none');
+                    document.getElementById('navLogoutBtn').classList.add('d-none');
                     if (typeof startAICamera === 'function') {
                         startAICamera(data.session_id);
                     }
                 } else {
-                    alert(data.error);
+                    showMessage(data.error, false);
                 }
             } catch (err) {
-                alert("伺服器連線失敗，請檢查後端是否開啟！");
+                showMessage("連線失敗！", false);
             }
         }
 
-        // --- 離開與登出邏輯 ---
         async function leaveClass() {
             if (confirm("確定要離開教室嗎？這將被標記為「早退」。")) {
                 await sendLeftStatus();
                 mySessionId = null;
                 location.reload();
             }
+        }
+
+        function forceLogout() {
+            localStorage.clear();
+            window.location.assign('index.html');
         }
 
         async function handleLogout() {
@@ -168,8 +294,7 @@
             } else {
                 if (!confirm("確定要登出嗎？")) return;
             }
-            localStorage.clear();
-            window.location.assign('index.html');
+            forceLogout();
         }
 
         async function sendLeftStatus() {
@@ -179,16 +304,28 @@
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
                 body: JSON.stringify({
                     session_id: mySessionId,
-                    user_id: localStorage.getItem('user_id'),
+                    user_id: localStorage.getItem('id'),
                     score: null,
                     status: 'Left'
                 })
             });
         }
 
-        // 攔截視窗關閉
         window.addEventListener('beforeunload', (e) => {
-            if (mySessionId) { e.preventDefault(); e.returnValue = ''; }
+            if (mySessionId) {
+                const payload = JSON.stringify({
+                    session_id: mySessionId,
+                    user_id: localStorage.getItem('id'),
+                    score: null,
+                    status: 'Left'
+                });
+                fetch('http://localhost:3000/api/logs', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+                    body: payload,
+                    keepalive: true
+                }).catch(() => { });
+            }
         });
     </script>
 </body>

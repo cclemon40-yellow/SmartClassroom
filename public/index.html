@@ -12,6 +12,8 @@
         <div class="card bg-secondary p-4 shadow">
             <h2 class="text-center mb-4">智慧教室系統</h2>
 
+            <div id="sysMsg" class="alert d-none text-center p-2 mb-3 fw-bold"></div>
+
             <div id="loginSection">
                 <input type="text" id="L_user" class="form-control mb-2" placeholder="帳號">
                 <input type="password" id="L_pass" class="form-control mb-3" placeholder="密碼">
@@ -34,22 +36,35 @@
     </div>
 
     <script>
-        // [修正點]：自動登入邏輯
+        // 自動登入邏輯
         window.onload = function () {
             const token = localStorage.getItem('token');
             const role = localStorage.getItem('role');
-            const name = localStorage.getItem('display_name');
-
-            // 只有在 token 存在且不是剛點完登出（可以加個 flag）的情況下才自動跳轉
+            
             if (token && role) {
                 console.log("偵測到已登入狀態，執行自動跳轉...");
                 window.location.assign(role + '.html');
             }
         };
 
+        // 🚀 建立自己的安全提示框功能
+        function showMessage(msg, isSuccess) {
+            const msgBox = document.getElementById('sysMsg');
+            // 設定顏色：成功用綠色，失敗用紅色
+            msgBox.className = `alert text-center p-2 mb-3 ${isSuccess ? 'alert-success text-success' : 'alert-danger text-danger'}`;
+            msgBox.innerText = msg;
+            msgBox.classList.remove('d-none');
+            
+            // 3秒後自動隱藏
+            setTimeout(() => {
+                msgBox.classList.add('d-none');
+            }, 3000);
+        }
+
         function toggle(isLogin) {
             document.getElementById('loginSection').style.display = isLogin ? 'block' : 'none';
             document.getElementById('regSection').style.display = isLogin ? 'none' : 'block';
+            document.getElementById('sysMsg').classList.add('d-none'); // 切換時清空訊息
         }
 
         async function handleRegister() {
@@ -65,10 +80,16 @@
                     })
                 });
                 const data = await res.json();
-                alert(data.message || data.error);
-                if (res.ok) toggle(true);
+                
+                if (res.ok) {
+                    toggle(true); 
+                    // 🚀 呼叫我們自訂的提示框，取代 alert
+                    showMessage("註冊成功！請重新登入。", true);
+                } else {
+                    showMessage(data.error || data.message, false);
+                }
             } catch (error) {
-                alert("連線伺服器失敗，請檢查後端是否啟動！");
+                showMessage("連線伺服器失敗，請檢查後端是否啟動！", false);
             }
         }
 
@@ -86,19 +107,19 @@
                 const data = await res.json();
 
                 if (res.ok) {
-                    // [關鍵]：將所有必要資訊存入本地
+                    // 🎯 關鍵修復：同時支援 data.id 與 data.user_id 的寫法，杜絕 undefined 錯誤
                     localStorage.setItem('token', data.token);
-                    localStorage.setItem('user_id', data.user_id);
+                    localStorage.setItem('id', data.id || data.user_id);
                     localStorage.setItem('display_name', data.display_name);
                     localStorage.setItem('role', data.role);
 
-                    // alert 會卡住 Electron 進程，建議先存資料再跳轉
                     window.location.assign(data.role + '.html');
                 } else {
-                    alert(data.error);
+                    // 🚀 呼叫我們自訂的提示框，取代 alert
+                    showMessage(data.error, false);
                 }
             } catch (error) {
-                alert("連線伺服器失敗，請確認後端 server.js 是否正在運行。");
+                showMessage("連線伺服器失敗，請確認後端 server.js 是否運行。", false);
             }
         }
     </script>

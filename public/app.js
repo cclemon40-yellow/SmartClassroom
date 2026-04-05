@@ -8,67 +8,10 @@ let isOnBreak = false;
 let breakEndTime = 0;
 let breakCooldownTime = 0;
 let currentBreakText = "";
-let blinkBufferCounter = 0;
-const BLINK_THRESHOLD = 5; // 連續偵測到 5 次閉眼才算真的閉眼
-let smoothedScore = 100; // 用來存放平滑後的分數
-let sleepCounter = 0;    // 判斷是否真的在睡覺
+let smoothedScore = 100;   // 用來存放平滑後的分數
+let sleepCounter = 0;      // 判斷是否真的在睡覺
 
-// ==========================================
-// 🚀 終極背景守護神：雙引擎 Worker
-// ==========================================
-const workerCode = `
-    let uploadInterval;
-    let aiInterval;
-    let config = { origin: '', token: '', session_id: null, user_id: null, score: 0, status: 'Focused' };
-
-    self.onmessage = function(e) {
-        if (e.data.action === 'start') {
-            config.origin = e.data.origin;
-            config.token = e.data.token;
-            config.session_id = e.data.session_id;
-            config.user_id = e.data.user_id;
-            
-            // 引擎 1：每 1 秒喚醒主進程執行 AI 偵測 (確保縮小時不斷線)
-            aiInterval = setInterval(() => {
-                self.postMessage({ action: 'ai_tick' });
-            }, 40);
-
-            // 引擎 2：每 5 秒主動發送數據至後端
-            uploadInterval = setInterval(async () => {
-                if (!config.session_id) return;
-                try {
-                    await fetch(config.origin + '/api/logs', {
-                        method: 'POST',
-                        mode: 'cors',
-                        headers: { 
-                            'Content-Type': 'application/json',
-                            'Authorization': 'Bearer ' + config.token 
-                        },
-                        body: JSON.stringify({
-                            session_id: config.session_id,
-                            user_id: config.user_id,
-                            score: config.status === 'On_Break' ? null : config.score,
-                            status: config.status
-                        })
-                    });
-                } catch (err) { console.error("Worker 背景發送失敗", err); }
-            }, 5000);
-
-        } else if (e.data.action === 'update_state') {
-            config.score = e.data.score;
-            config.status = e.data.status;
-        } else if (e.data.action === 'stop') {
-            clearInterval(uploadInterval);
-            clearInterval(aiInterval);
-        }
-    };
-`;
-const workerBlob = new Blob([workerCode], { type: 'application/javascript' });
-const heartbeatWorker = new Worker(URL.createObjectURL(workerBlob));
-
-function updateWorkerState(status, score) {
-    heartbeatWorker.postMessage({ action: 'update_state', status: status, score: score });
-}
+let syncInterval = null;   // 🚀 取代 Worker，主程式專屬的同步計時器
 
 // ==========================================
 // 🧮 核心演算法：EAR (眼睛長寬比) 與分數轉換
@@ -86,12 +29,8 @@ function calculateEAR(landmarks) {
 }
 
 function getFocusPercentage(ear) {
-    // 🎯 核心調整：
-    // 把 0.21 設為「0%」(閉眼)
-    // 把 0.30 設為「100%」(張眼)
-
-    const minEAR = 0.18; // 🚀 閉眼底限 (原本是 0.15)
-    const maxEAR = 0.28; // 🚀 正常張眼值
+    const minEAR = 0.14; // 閉眼底限 (越小代表判定越寬鬆)
+    const maxEAR = 0.28; // 正常張眼值
 
     let percent = ((ear - minEAR) / (maxEAR - minEAR)) * 100;
 
@@ -109,7 +48,7 @@ function getFocusPercentage(ear) {
 async function startAICamera(sessionId) {
     console.log("AI 引擎啟動中...");
 
-    // 🚀 先騙過環境
+    // 🚀 先騙過環境，避免 Electron 報錯
     window.module = undefined;
     window.exports = undefined;
 
@@ -117,9 +56,9 @@ async function startAICamera(sessionId) {
     const videoElement = document.getElementById('input_video');
     const canvasElement = document.getElementById('output_canvas');
     const canvasCtx = canvasElement.getContext('2d');
+    const absentOverlay = document.getElementById('absentOverlay'); 
 
     try {
-        // 🎯 這裡的版本號必須跟 HTML 載入的一致
         faceMesh = new FaceMesh({
             locateFile: (file) => {
                 return `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`;
@@ -135,37 +74,42 @@ async function startAICamera(sessionId) {
         refineLandmarks: true,
         minDetectionConfidence: 0.5,
         minTrackingConfidence: 0.5,
-        modelComplexity: 1         // 🎯 關鍵：0 代表最輕量模型（速度最快），1 是平衡
+        modelComplexity: 1  
     });
 
+    // 🎯 當 AI 運算出結果時觸發此區域
     faceMesh.onResults((results) => {
         canvasCtx.save();
         canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
         canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
 
-        if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+        if (isOnBreak) {
+            userStatus = "On_Break";
+            if (absentOverlay) absentOverlay.style.display = 'none'; // 暫離時隱藏沒臉警告
+            drawOverlay(canvasCtx, currentBreakText, "#ffc107");
+        } else if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+            
+            // 🚀 抓到臉了，把「偵測不到人臉」的紅字隱藏
+            if (absentOverlay) absentOverlay.style.display = 'none'; 
+            
             const landmarks = results.multiFaceLandmarks[0];
             drawConnectors(canvasCtx, landmarks, FACEMESH_TESSELATION, { color: '#C0C0C070', lineWidth: 1 });
 
             const earScore = calculateEAR(landmarks);
-
-            // 🎯 核心改進：計算當下的即時分數
             let instantScore = getFocusPercentage(earScore);
 
-            // 🎯 核心改進：平滑化公式 (LERP)
-            // 新分數 = 舊分數 * 0.8 + 新抓到的分數 * 0.2
-            // 這樣數值就會「慢慢滑動」而不是「瞬間跳變」
+            // 平滑化公式 (LERP)
             smoothedScore = (smoothedScore * 0.8) + (instantScore * 0.2);
             currentScore = Math.round(smoothedScore);
 
-            // 🚀 睡覺判定改為「連續性」
-            if (earScore < 0.20) {
+            // 睡覺判定改為「連續性」
+            if (earScore < 0.16) {
                 sleepCounter++;
             } else {
                 sleepCounter = 0;
             }
 
-            // 只有連續偵測到閉眼超過 10 次 (約 0.4 秒) 才顯示 Sleeping
+            // 只有連續偵測到閉眼超過 10 次 才顯示 Sleeping
             if (sleepCounter >= 10) {
                 userStatus = "Sleeping";
             } else {
@@ -174,74 +118,129 @@ async function startAICamera(sessionId) {
 
             updateStatusBadge(userStatus, currentScore);
         } else {
+            // 🚀 畫面上沒有臉，顯示「偵測不到人臉」
+            if (absentOverlay) absentOverlay.style.display = 'flex'; 
             userStatus = "Absent";
             currentScore = 0;
             updateStatusBadge("Absent", 0);
         }
 
-        updateWorkerState(userStatus, currentScore);
         canvasCtx.restore();
     });
 
-    // 啟動攝影機
+    // 🚀 啟動原生攝影機與 AI 影像高速迴圈
     try {
         const stream = await navigator.mediaDevices.getUserMedia({
             video: { width: 640, height: 480 }
         });
         videoElement.srcObject = stream;
-        videoElement.play();
-        console.log("攝影機已就緒");
+        
+        // 關鍵修復：等攝影機準備好畫面，才開始運算 AI
+        videoElement.onloadeddata = () => {
+            videoElement.play();
+            console.log("攝影機已就緒，啟動高速 AI 渲染迴圈...");
+
+            // 建立專屬的 AI 處理迴圈
+            async function aiLoop() {
+                if (!currentSessionId) return; // 離開教室就停止
+                
+                updateTimers(); // 更新 UI 上的計時器
+
+                try {
+                    if (videoElement.readyState >= 2) {
+                        await faceMesh.send({ image: videoElement });
+                    }
+                } catch (error) {
+                    console.error("AI 偵測發生錯誤:", error);
+                }
+                
+                // 使用瀏覽器最強的刷新機制呼叫下一幀
+                requestAnimationFrame(aiLoop); 
+            }
+            
+            aiLoop(); // 發動引擎
+            
+            // 🚀 關鍵修復：啟動主程式的每 5 秒 API 同步迴圈
+            startSyncLoop();
+        };
+
     } catch (err) {
         console.error("相機啟動失敗:", err);
         alert("無法啟動攝影機，請檢查權限！");
         return;
     }
-
-    // 啟動背景同步
-    heartbeatWorker.postMessage({
-        action: 'start',
-        origin: 'http://localhost:3000',
-        token: localStorage.getItem('token'),
-        session_id: currentSessionId,
-        user_id: localStorage.getItem('user_id')
-    });
 }
 
 // ==========================================
-// ⏲️ 計時器與狀態更新
+// ⏲️ API 同步與狀態更新
 // ==========================================
 
-let isProcessingAI = false;
-heartbeatWorker.onmessage = async function (e) {
-    if (e.data.action === 'ai_tick') {
-        updateTimers();
-
-        const videoElement = document.getElementById('input_video');
-        if (!isProcessingAI && videoElement && videoElement.readyState >= 2) {
-            isProcessingAI = true;
-            try {
-                if (faceMesh) await faceMesh.send({ image: videoElement });
-            } catch (err) { console.error("AI 運算失敗", err); }
-            isProcessingAI = false;
-        }
-    }
-};
-
+// 🚀 強制發送 API 到後端，並檢查是否被老師踢出
 async function forceUploadStatus(status, score) {
-    updateWorkerState(status, score);
+    if (!currentSessionId) return;
     try {
-        await fetch('http://localhost:3000/api/logs', {
+        const res = await fetch('http://localhost:3000/api/logs', {
             method: 'POST',
             mode: 'cors',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+            headers: { 
+                'Content-Type': 'application/json', 
+                'Authorization': `Bearer ${localStorage.getItem('token')}` 
+            },
             body: JSON.stringify({
                 session_id: currentSessionId,
                 user_id: localStorage.getItem('user_id'),
-                score: score,
+                score: status === 'On_Break' ? null : score,
                 status: status
             })
         });
-    } catch (err) { console.error("強制同步失敗", err); }
+
+        const data = await res.json();
+
+        // 🎯 關鍵修復：檢查後端是否回傳課程已結束的錯誤
+        if (!res.ok) {
+            // 如果後端回傳的是 ROOM_CLOSED，觸發強制下課
+            if (data.error === 'ROOM_CLOSED' || data.message === 'ROOM_CLOSED') {
+                handleClassEnded();
+            } else {
+                console.error("同步失敗：", data.error);
+            }
+        }
+    } catch (err) { 
+        console.error("強制同步發生網路錯誤", err); 
+    }
+}
+
+// 🚀 處理被老師強制下課的 UI 邏輯
+function handleClassEnded() {
+    if (!currentSessionId) return; // 避免重複觸發
+    
+    currentSessionId = null; // 清除 ID，這會同時讓 AI 引擎的迴圈停止
+    if (syncInterval) clearInterval(syncInterval); // 停止每 5 秒的同步
+
+    alert("👨‍🏫 老師已結束本堂課程，辛苦了！將返回大廳。");
+    
+    // 最乾淨的退場方式：直接重新載入網頁，這會關閉攝影機並回到加入畫面
+    window.location.reload(); 
+}
+
+// 🚀 啟動每 5 秒同步一次的迴圈
+function startSyncLoop() {
+    if (syncInterval) clearInterval(syncInterval);
+    
+    // 🎯 關鍵：加入教室的瞬間，立刻發送第一筆「報到」資料！
+    forceUploadStatus(userStatus, currentScore);
+
+    // 每 5 秒自動發送一次最新分數給老師
+    syncInterval = setInterval(() => {
+        if (!currentSessionId) {
+            clearInterval(syncInterval);
+            return;
+        }
+        // 如果不是在暫離狀態，才持續發送 AI 算出來的分數
+        if (!isOnBreak) {
+            forceUploadStatus(userStatus, currentScore);
+        }
+    }, 5000);
 }
 
 function handleBreak() {

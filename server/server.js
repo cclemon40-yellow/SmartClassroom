@@ -50,26 +50,72 @@ app.post('/api/login', (req, res) => {
 });
 
 app.put('/api/users/profile', async (req, res) => {
-    const { userId, newDisplayName, currentPassword } = req.body;
-    db.get(`SELECT password FROM Users WHERE id = ?`, [userId], async (err, user) => {
+    // 🚀 接收所有可能的參數 (相容 id 與 userId)
+    const { id, userId, display_name, new_password, current_password } = req.body;
+    
+    const targetId = id || userId;
+
+    if (!targetId) return res.status(400).json({ error: "缺少使用者 ID" });
+    if (!current_password) return res.status(400).json({ error: "必須輸入目前密碼以驗證身分" });
+
+    // 1. 先從資料庫抓出該使用者，確認舊密碼
+    db.get(`SELECT * FROM Users WHERE id = ?`, [targetId], async (err, user) => {
         if (err || !user) return res.status(404).json({ error: "找不到使用者" });
-        const isMatch = await bcrypt.compare(currentPassword, user.password);
-        if (!isMatch) return res.status(401).json({ error: "原密碼錯誤" });
-        db.run(`UPDATE Users SET display_name = ? WHERE id = ?`, [newDisplayName, userId], (err) => {
-            if (err) return res.status(500).json({ error: "修改失敗" });
-            res.json({ message: "修改成功！" });
+        
+        // 驗證目前密碼是否正確
+        const isMatch = await bcrypt.compare(current_password, user.password);
+        if (!isMatch) return res.status(401).json({ error: "目前密碼輸入錯誤，驗證失敗" });
+        
+        // 2. 智慧判斷要更新哪些欄位
+        let updates = [];
+        let params = [];
+
+        // 如果有傳新名字
+        if (display_name) {
+            updates.push("display_name = ?");
+            params.push(display_name);
+        }
+
+        // 🚀 關鍵修復：如果有傳新密碼，一定要先 Hash 加密再存！
+        if (new_password) {
+            const hashedPwd = await bcrypt.hash(new_password, 10);
+            updates.push("password = ?");
+            params.push(hashedPwd);
+        }
+
+        if (updates.length === 0) {
+            return res.status(400).json({ error: "沒有提供要修改的內容" });
+        }
+
+        // 組裝 SQL
+        const sql = `UPDATE Users SET ${updates.join(", ")} WHERE id = ?`;
+        params.push(targetId);
+
+        db.run(sql, params, function(err) {
+            if (err) {
+                console.error("SQL Error:", err);
+                return res.status(500).json({ error: "資料庫寫入失敗" });
+            }
+            res.json({ message: "資料修改成功！請記住您的新密碼。" });
         });
     });
 });
 
 app.put('/api/users/password', async (req, res) => {
-    const { userId, currentPassword, newPassword } = req.body;
-    db.get(`SELECT password FROM Users WHERE id = ?`, [userId], async (err, user) => {
+    const { id, userId, current_password, currentPassword, new_password, newPassword } = req.body;
+    
+    const targetId = id || userId;
+    const targetOldPwd = current_password || currentPassword;
+    const targetNewPwd = new_password || newPassword;
+
+    db.get(`SELECT password FROM Users WHERE id = ?`, [targetId], async (err, user) => {
         if (err || !user) return res.status(404).json({ error: "找不到使用者" });
-        const isMatch = await bcrypt.compare(currentPassword, user.password);
-        if (!isMatch) return res.status(401).json({ error: "原密碼錯誤" });
-        const hashedNewPassword = await bcrypt.hash(newPassword, 10);
-        db.run(`UPDATE Users SET password = ? WHERE id = ?`, [hashedNewPassword, userId], (err) => {
+        
+        const isMatch = await bcrypt.compare(targetOldPwd, user.password);
+        if (!isMatch) return res.status(401).json({ error: "目前密碼錯誤" });
+        
+        const hashedNewPassword = await bcrypt.hash(targetNewPwd, 10);
+        db.run(`UPDATE Users SET password = ? WHERE id = ?`, [hashedNewPassword, targetId], (err) => {
             if (err) return res.status(500).json({ error: "密碼更新失敗" });
             res.json({ message: "密碼更新成功！" });
         });
