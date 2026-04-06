@@ -110,13 +110,15 @@
                     <h4 class="mb-1 d-flex align-items-center">
                         課堂代碼：<strong id="displayRoomCode" class="text-danger fs-3 me-3">------</strong>
                         <button onclick="copyRoomCode()"
-                            class="btn btn-sm btn-outline-primary shadow-sm rounded-pill px-3">
-                            📋 複製代碼
-                        </button>
+                            class="btn btn-sm btn-outline-primary shadow-sm rounded-pill px-3">📋 複製代碼</button>
                     </h4>
-                    <span class="badge bg-primary">即時監控中</span>
+                    <span id="roomStatusBadge" class="badge bg-primary">即時監控中</span>
                 </div>
-                <button onclick="endClass()" class="btn btn-outline-dark fw-bold shadow-sm">結束課程並解散</button>
+                <div>
+                    <button id="pauseClassBtn" onclick="togglePauseClass()"
+                        class="btn btn-warning fw-bold shadow-sm me-2">⏸️ 暫停課程</button>
+                    <button onclick="endClass()" class="btn btn-outline-dark fw-bold shadow-sm">結束課程並解散</button>
+                </div>
             </div>
 
             <div class="card bg-dark border-secondary shadow mt-4">
@@ -303,6 +305,7 @@
                 else if (log.status === 'Sleeping') { statusClass = 'status-sleeping'; displayStatus = '打瞌睡'; }
                 else if (log.status === 'Absent') { statusClass = 'status-absent'; displayStatus = '人不在位子上'; }
                 else if (log.status === 'On_Break') { statusClass = 'status-on-break'; displayStatus = '☕ 暫離中'; }
+                else if (log.status === 'Class_Paused') { statusClass = 'status-on-break'; displayStatus = '⏸️ 下課休息'; }
                 else if (log.status === 'Offline') { statusClass = 'status-offline'; displayStatus = '⚠️ 失去連線'; }
                 html += `<tr><td class="fw-bold">${log.display_name}</td><td>${log.score !== null ? log.score + '%' : '--'}</td><td class="${statusClass}">${displayStatus}</td><td class="text-secondary small">${new Date(log.timestamp + 'Z').toLocaleTimeString()}</td></tr>`;
             });
@@ -320,6 +323,42 @@
                     showMessage("❌ 複製失敗，請手動反白複製", false);
                     console.error('複製失敗:', err);
                 });
+            }
+        }
+
+        // 🚀 老師端：暫停/恢復 課程邏輯
+        let isClassPaused = false;
+        async function togglePauseClass() {
+            if (!currentSessionId) return;
+            const action = isClassPaused ? '恢復' : '暫停';
+            if (!confirm(`確定要「${action}」課程嗎？學生端將收到通知。`)) return;
+
+            const newStatus = isClassPaused ? 'active' : 'paused';
+            const res = await fetch('http://localhost:3000/api/rooms/toggle_pause', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ session_id: currentSessionId, status: newStatus })
+            });
+
+            if (res.ok) {
+                isClassPaused = !isClassPaused;
+                const btn = document.getElementById('pauseClassBtn');
+                const badge = document.getElementById('roomStatusBadge');
+                
+                // 切換按鈕與標籤外觀
+                if (isClassPaused) {
+                    btn.innerHTML = '▶️ 恢復課程';
+                    btn.classList.replace('btn-warning', 'btn-success');
+                    badge.innerText = "⏸️ 課程暫停中 (學生休息中)";
+                    badge.classList.replace('bg-primary', 'bg-warning');
+                    badge.classList.add('text-dark');
+                } else {
+                    btn.innerHTML = '⏸️ 暫停課程';
+                    btn.classList.replace('btn-success', 'btn-warning');
+                    badge.innerText = "即時監控中";
+                    badge.classList.replace('bg-warning', 'bg-primary');
+                    badge.classList.remove('text-dark');
+                }
             }
         }
     </script>

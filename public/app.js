@@ -11,8 +11,8 @@ let currentBreakText = "";
 let smoothedScore = 100;   // 用來存放平滑後的分數
 let sleepCounter = 0;      // 判斷是否真的在睡覺
 let absentCounter = 0;  // 用來計算「失去人臉」的幀數
-
 let syncInterval = null;   // 主程式專屬的同步計時器
+let isRoomPaused = false; // 🚀 紀錄目前房間是否被老師暫停
 
 // ==========================================
 // 核心演算法：EAR (眼睛長寬比) 與分數轉換
@@ -84,6 +84,16 @@ async function startAICamera(sessionId) {
         canvasCtx.save();
         canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
         canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+        if (isRoomPaused) {
+            userStatus = "Class_Paused";
+            if (absentOverlay) absentOverlay.style.display = 'none'; 
+            // 蓋上藍色的暫停畫面
+            drawOverlay(canvasCtx, "⏸️ 課程已暫停，請休息", "#17a2b8"); 
+            updateStatusBadge("Class_Paused", null);
+            canvasCtx.restore();
+            return; // 🎯 直接結束這次運算，不扣分、不抓臉！
+        }
 
         if (isOnBreak) {
             userStatus = "On_Break";
@@ -215,6 +225,11 @@ async function forceUploadStatus(status, score) {
 
         const data = await res.json();
 
+        // 🚀 新增：每次同步時，接收老師是否有按暫停
+        if (res.ok && data.room_status) {
+            isRoomPaused = (data.room_status === 'paused');
+        }
+
         // 🎯 關鍵修復：檢查後端是否回傳課程已結束的錯誤
         if (!res.ok) {
             // 如果後端回傳的是 ROOM_CLOSED，觸發強制下課
@@ -268,8 +283,8 @@ function handleBreak() {
     }
     isOnBreak = true;
     userStatus = "On_Break";
-    breakEndTime = Date.now() + (10 * 1000);
-    breakCooldownTime = Date.now() + (20 * 1000);
+    breakEndTime = Date.now() + (5 * 60 * 1000);
+    breakCooldownTime = Date.now() + (20 * 60 * 1000);
 
     // 🎯 關鍵修復：改用 classList 移除 d-none，按鈕才會真的現身！
     document.getElementById('breakBtn').classList.add('d-none');
@@ -322,6 +337,7 @@ function updateStatusBadge(status, score) {
     if (!badge) return;
     badge.innerText = `狀態：${status} (${score !== null ? score : '--'}%)`;
     if (status === 'Focused') badge.className = 'badge fs-6 bg-success shadow-sm';
+    else if (status === 'Class_Paused') badge.className = 'badge fs-6 bg-info shadow-sm';
     else if (status === 'On_Break') badge.className = 'badge fs-6 text-dark bg-warning shadow-sm';
     else badge.className = 'badge fs-6 bg-danger shadow-sm';
 }

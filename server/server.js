@@ -153,6 +153,15 @@ app.post('/api/rooms/end', (req, res) => {
     });
 });
 
+// 🚀 老師切換課程暫停/恢復
+app.post('/api/rooms/toggle_pause', (req, res) => {
+    const { session_id, status } = req.body;
+    db.run(`UPDATE Rooms SET status = ? WHERE session_id = ?`, [status, session_id], function(err) {
+        if (err) return res.status(500).json({ error: "狀態切換失敗" });
+        res.json({ message: "狀態已更新" });
+    });
+});
+
 // ==========================================
 // C 區：數據傳輸與戰情室 (核心 Bug 修正區)
 // ==========================================
@@ -167,7 +176,7 @@ app.post('/api/logs', (req, res) => {
         const sql = `INSERT INTO Focus_Logs (session_id, user_id, score, status) VALUES (?, ?, ?, ?)`;
         db.run(sql, [session_id, user_id, score, status], function(err) {
             if (err) return res.status(500).json({ error: "紀錄失敗" });
-            res.json({ message: "更新成功" });
+            res.json({ message: "更新成功", room_status: room.status });
         });
     });
 });
