@@ -10,11 +10,12 @@ let breakCooldownTime = 0;
 let currentBreakText = "";
 let smoothedScore = 100;   // 用來存放平滑後的分數
 let sleepCounter = 0;      // 判斷是否真的在睡覺
+let absentCounter = 0;  // 用來計算「失去人臉」的幀數
 
-let syncInterval = null;   // 🚀 取代 Worker，主程式專屬的同步計時器
+let syncInterval = null;   // 主程式專屬的同步計時器
 
 // ==========================================
-// 🧮 核心演算法：EAR (眼睛長寬比) 與分數轉換
+// 核心演算法：EAR (眼睛長寬比) 與分數轉換
 // ==========================================
 
 function dist(a, b) {
@@ -56,7 +57,7 @@ async function startAICamera(sessionId) {
     const videoElement = document.getElementById('input_video');
     const canvasElement = document.getElementById('output_canvas');
     const canvasCtx = canvasElement.getContext('2d');
-    const absentOverlay = document.getElementById('absentOverlay'); 
+    const absentOverlay = document.getElementById('absentOverlay');
 
     try {
         faceMesh = new FaceMesh({
@@ -74,9 +75,10 @@ async function startAICamera(sessionId) {
         refineLandmarks: true,
         minDetectionConfidence: 0.5,
         minTrackingConfidence: 0.5,
-        modelComplexity: 1  
+        modelComplexity: 1
     });
 
+    // 🎯 當 AI 運算出結果時觸發此區域
     // 🎯 當 AI 運算出結果時觸發此區域
     faceMesh.onResults((results) => {
         canvasCtx.save();
@@ -85,44 +87,61 @@ async function startAICamera(sessionId) {
 
         if (isOnBreak) {
             userStatus = "On_Break";
-            if (absentOverlay) absentOverlay.style.display = 'none'; // 暫離時隱藏沒臉警告
+            if (absentOverlay) absentOverlay.style.display = 'none';
             drawOverlay(canvasCtx, currentBreakText, "#ffc107");
         } else if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
-            
-            // 🚀 抓到臉了，把「偵測不到人臉」的紅字隱藏
-            if (absentOverlay) absentOverlay.style.display = 'none'; 
-            
+
+            // 🚀 找到臉了，重置失去人臉的計數器
+            absentCounter = 0;
+            if (absentOverlay) absentOverlay.style.display = 'none';
+
             const landmarks = results.multiFaceLandmarks[0];
             drawConnectors(canvasCtx, landmarks, FACEMESH_TESSELATION, { color: '#C0C0C070', lineWidth: 1 });
 
             const earScore = calculateEAR(landmarks);
             let instantScore = getFocusPercentage(earScore);
 
-            // 平滑化公式 (LERP)
-            smoothedScore = (smoothedScore * 0.8) + (instantScore * 0.2);
-            currentScore = Math.round(smoothedScore);
-
-            // 睡覺判定改為「連續性」
-            if (earScore < 0.16) {
+            // 1. 擴大眨眼捕捉範圍 (把 0.18 調高到 0.22，連半閉眼也當作眨眼過濾掉)
+            if (earScore < 0.22) {
                 sleepCounter++;
             } else {
                 sleepCounter = 0;
             }
 
-            // 只有連續偵測到閉眼超過 10 次 才顯示 Sleeping
-            if (sleepCounter >= 10) {
+            // 2. 眨眼防抖 (容許最多 6 幀的眨眼時間)
+            if (sleepCounter > 0 && sleepCounter < 6) {
+                instantScore = 100;
+            }
+
+            // 3. 🚀 「不對稱」平滑化：回升快，掉分慢！
+            if (instantScore >= currentScore) {
+                smoothedScore = (smoothedScore * 0.5) + (instantScore * 0.5); // 張開眼睛時，分數快速回血
+            } else {
+                smoothedScore = (smoothedScore * 0.95) + (instantScore * 0.05); // 閉眼時，分數慢慢扣
+            }
+            currentScore = Math.round(smoothedScore);
+
+            if (sleepCounter >= 15) { // 稍微放寬一點睡覺的判定時間
                 userStatus = "Sleeping";
             } else {
                 userStatus = "Focused";
             }
 
             updateStatusBadge(userStatus, currentScore);
+
         } else {
-            // 🚀 畫面上沒有臉，顯示「偵測不到人臉」
-            if (absentOverlay) absentOverlay.style.display = 'flex'; 
-            userStatus = "Absent";
-            currentScore = 0;
-            updateStatusBadge("Absent", 0);
+            // 🚀 關鍵修復：容忍短暫的「失去人臉」
+            absentCounter++;
+
+            // 只有連續失去人臉超過 15 幀 (大約 0.5 秒)，才判定為 Absent
+            // 如果只是眨眼造成的瞬間偵測不到，就不會閃紅燈！
+            if (absentCounter > 15) {
+                if (absentOverlay) absentOverlay.style.display = 'flex';
+                userStatus = "Absent";
+                currentScore = 0;
+                smoothedScore = 0; // 分數徹底歸零
+                updateStatusBadge("Absent", 0);
+            }
         }
 
         canvasCtx.restore();
@@ -134,7 +153,7 @@ async function startAICamera(sessionId) {
             video: { width: 640, height: 480 }
         });
         videoElement.srcObject = stream;
-        
+
         // 關鍵修復：等攝影機準備好畫面，才開始運算 AI
         videoElement.onloadeddata = () => {
             videoElement.play();
@@ -143,7 +162,7 @@ async function startAICamera(sessionId) {
             // 建立專屬的 AI 處理迴圈
             async function aiLoop() {
                 if (!currentSessionId) return; // 離開教室就停止
-                
+
                 updateTimers(); // 更新 UI 上的計時器
 
                 try {
@@ -153,13 +172,13 @@ async function startAICamera(sessionId) {
                 } catch (error) {
                     console.error("AI 偵測發生錯誤:", error);
                 }
-                
+
                 // 使用瀏覽器最強的刷新機制呼叫下一幀
-                requestAnimationFrame(aiLoop); 
+                requestAnimationFrame(aiLoop);
             }
-            
+
             aiLoop(); // 發動引擎
-            
+
             // 🚀 關鍵修復：啟動主程式的每 5 秒 API 同步迴圈
             startSyncLoop();
         };
@@ -182,9 +201,9 @@ async function forceUploadStatus(status, score) {
         const res = await fetch('http://localhost:3000/api/logs', {
             method: 'POST',
             mode: 'cors',
-            headers: { 
-                'Content-Type': 'application/json', 
-                'Authorization': `Bearer ${localStorage.getItem('token')}` 
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${localStorage.getItem('token')}`
             },
             body: JSON.stringify({
                 session_id: currentSessionId,
@@ -205,28 +224,28 @@ async function forceUploadStatus(status, score) {
                 console.error("同步失敗：", data.error);
             }
         }
-    } catch (err) { 
-        console.error("強制同步發生網路錯誤", err); 
+    } catch (err) {
+        console.error("強制同步發生網路錯誤", err);
     }
 }
 
 // 🚀 處理被老師強制下課的 UI 邏輯
 function handleClassEnded() {
     if (!currentSessionId) return; // 避免重複觸發
-    
+
     currentSessionId = null; // 清除 ID，這會同時讓 AI 引擎的迴圈停止
     if (syncInterval) clearInterval(syncInterval); // 停止每 5 秒的同步
 
     alert("👨‍🏫 老師已結束本堂課程，辛苦了！將返回大廳。");
-    
+
     // 最乾淨的退場方式：直接重新載入網頁，這會關閉攝影機並回到加入畫面
-    window.location.reload(); 
+    window.location.reload();
 }
 
 // 🚀 啟動每 5 秒同步一次的迴圈
 function startSyncLoop() {
     if (syncInterval) clearInterval(syncInterval);
-    
+
     forceUploadStatus(userStatus, currentScore);
 
     syncInterval = setInterval(() => {
@@ -242,13 +261,15 @@ function startSyncLoop() {
 
 function handleBreak() {
     if (Date.now() < breakCooldownTime) {
-        alert("冷卻中！請稍候再試。");
+        if (typeof showMessage === 'function') {
+            showMessage("⏳ 冷卻中！請稍候再試。", false);
+        }
         return;
     }
     isOnBreak = true;
     userStatus = "On_Break";
-    breakEndTime = Date.now() + (5 * 60 * 1000);
-    breakCooldownTime = Date.now() + (20 * 60 * 1000);
+    breakEndTime = Date.now() + (10 * 1000);
+    breakCooldownTime = Date.now() + (20 * 1000);
 
     // 🎯 關鍵修復：改用 classList 移除 d-none，按鈕才會真的現身！
     document.getElementById('breakBtn').classList.add('d-none');
@@ -274,7 +295,9 @@ function updateTimers() {
         const remainMs = breakEndTime - now;
         if (remainMs <= 0) {
             returnFromBreak();
-            alert("暫離結束，系統已恢復監控！");
+            if (typeof showMessage === 'function') {
+                showMessage("🏃‍♂️ 暫離結束，系統已自動恢復監控！", true);
+            }
         } else {
             const mins = Math.floor(remainMs / 60000);
             const secs = Math.floor((remainMs % 60000) / 1000);
