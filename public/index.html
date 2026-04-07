@@ -15,18 +15,24 @@
             <div id="sysMsg" class="alert d-none text-center p-2 mb-3 fw-bold"></div>
 
             <div id="loginSection">
-                <input type="text" id="L_user" class="form-control mb-2" placeholder="帳號"
+                <input type="text" id="L_user" class="form-control mb-2" placeholder="帳號" inputmode="url"
+                    oninput="this.value = this.value.replace(/[^a-zA-Z0-9_.-]/g, '')" onkeypress="checkEnter(event)">
+
+                <input type="password" id="L_pass" class="form-control mb-3" placeholder="密碼" inputmode="url"
                     onkeypress="checkEnter(event)">
-                <input type="password" id="L_pass" class="form-control mb-3" placeholder="密碼"
-                    onkeypress="checkEnter(event)">
+
                 <button onclick="handleLogin()" class="btn btn-primary w-100">登入</button>
                 <p class="mt-3 text-center">還沒帳號？ <a href="#" onclick="toggle(false)" class="text-info">去註冊</a></p>
             </div>
 
             <div id="regSection" style="display:none;">
-                <input type="text" id="R_user" class="form-control mb-2" placeholder="新帳號">
-                <input type="password" id="R_pass" class="form-control mb-2" placeholder="新密碼">
+                <input type="text" id="R_user" class="form-control mb-2" placeholder="新帳號" inputmode="url"
+                    oninput="this.value = this.value.replace(/[^a-zA-Z0-9_.-]/g, '')">
+
+                <input type="password" id="R_pass" class="form-control mb-2" placeholder="新密碼" inputmode="url">
+
                 <input type="text" id="R_name" class="form-control mb-2" placeholder="顯示名稱 (如: 林同學)">
+
                 <select id="R_role" class="form-select mb-3">
                     <option value="student">我是學生</option>
                     <option value="teacher">我是老師</option>

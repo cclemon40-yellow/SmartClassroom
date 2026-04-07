@@ -11,6 +11,7 @@ let currentBreakText = "";
 let smoothedScore = 100;   // 用來存放平滑後的分數
 let sleepCounter = 0;      // 判斷是否真的在睡覺
 let absentCounter = 0;  // 用來計算「失去人臉」的幀數
+let lastBlinkTime = Date.now(); // 紀錄最後一次眨眼的時間
 let syncInterval = null;   // 主程式專屬的同步計時器
 let isRoomPaused = false; // 🚀 紀錄目前房間是否被老師暫停
 
@@ -79,7 +80,6 @@ async function startAICamera(sessionId) {
     });
 
     // 🎯 當 AI 運算出結果時觸發此區域
-    // 🎯 當 AI 運算出結果時觸發此區域
     faceMesh.onResults((results) => {
         canvasCtx.save();
         canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
@@ -87,9 +87,9 @@ async function startAICamera(sessionId) {
 
         if (isRoomPaused) {
             userStatus = "Class_Paused";
-            if (absentOverlay) absentOverlay.style.display = 'none'; 
+            if (absentOverlay) absentOverlay.style.display = 'none';
             // 蓋上藍色的暫停畫面
-            drawOverlay(canvasCtx, "⏸️ 課程已暫停，請休息", "#17a2b8"); 
+            drawOverlay(canvasCtx, "⏸️ 課程已暫停，請休息", "#17a2b8");
             updateStatusBadge("Class_Paused", null);
             canvasCtx.restore();
             return; // 🎯 直接結束這次運算，不扣分、不抓臉！
@@ -111,12 +111,41 @@ async function startAICamera(sessionId) {
             const earScore = calculateEAR(landmarks);
             let instantScore = getFocusPercentage(earScore);
 
-            // 1. 擴大眨眼捕捉範圍 (把 0.18 調高到 0.22，連半閉眼也當作眨眼過濾掉)
+            // 1. 擴大眨眼捕捉範圍
             if (earScore < 0.22) {
                 sleepCounter++;
+                lastBlinkTime = Date.now(); // 🚀 只要有閉眼/眨眼動作，立刻刷新計時器！
             } else {
                 sleepCounter = 0;
             }
+
+            // ==========================================
+            // 🚨 活體偵測 (防照片作弊機制)
+            // ==========================================
+            const timeSinceLastBlink = Date.now() - lastBlinkTime;
+
+            // 如果超過 20 秒 (20000 毫秒) 完全沒眨眼
+            if (timeSinceLastBlink > 20000) {
+                userStatus = "Absent"; // 視同不在座位上
+                currentScore = 0;
+                smoothedScore = 0;
+
+                // 替換覆蓋層的文字，警告學生
+                if (absentOverlay) {
+                    absentOverlay.innerHTML = '<h2 class="text-danger fw-bold">⚠️ 偵測到靜止畫面</h2><p class="text-white">請保持正常眨眼，勿使用照片遮擋</p>';
+                    absentOverlay.style.display = 'flex';
+                }
+
+                updateStatusBadge("⚠️ 疑似作弊", 0);
+                canvasCtx.restore();
+                return; // 🎯 直接中斷，不把這個假臉算進歷史分數
+            } else {
+                // 如果恢復正常，把覆蓋層文字改回原本的「偵測不到人臉」備用
+                if (absentOverlay) {
+                    absentOverlay.innerHTML = '<h2 class="text-danger fw-bold">⚠️ 偵測不到人臉</h2><p class="text-white">請確保臉部在鏡頭範圍內</p>';
+                }
+            }
+            // ==========================================
 
             // 2. 眨眼防抖 (容許最多 6 幀的眨眼時間)
             if (sleepCounter > 0 && sleepCounter < 6) {
