@@ -162,6 +162,43 @@ app.post('/api/rooms/toggle_pause', (req, res) => {
     });
 });
 
+// [Task 6-1: 取得教師歷史課程清單]
+app.get('/api/history/rooms', (req, res) => {
+    // 假設你在前端發送請求時，有把 teacher_id 放在 headers 或用 token 解析 (這裡示範用 headers 傳)
+    const teacherId = req.headers['x-teacher-id']; 
+    if (!teacherId) return res.status(400).json({ error: "缺少教師 ID" });
+
+    // 撈取該老師建立的房間，按照建立時間倒序排列
+    db.all(`SELECT * FROM Rooms WHERE teacher_id = ? ORDER BY created_at DESC`, [teacherId], (err, rooms) => {
+        if (err) return res.status(500).json({ error: "讀取歷史課程失敗" });
+        res.json(rooms);
+    });
+});
+
+// [Task 6-2: 生成特定課程的學生成績報表]
+app.get('/api/reports/:session_id', (req, res) => {
+    const sessionId = req.params.session_id;
+
+    // 🚀 SQL 黑魔法：計算每個學生的平均分數，並找出最後一次的狀態當作「最終狀態」
+    const sql = `
+        SELECT 
+            u.display_name,
+            ROUND(AVG(f.score), 1) as avg_score,
+            (SELECT status FROM Focus_Logs WHERE session_id = f.session_id AND user_id = f.user_id ORDER BY id DESC LIMIT 1) as final_status
+        FROM Focus_Logs f
+        JOIN Users u ON f.user_id = u.id
+        WHERE f.session_id = ? 
+          AND f.score IS NOT NULL  -- 不把暫離或離開的 null 算進平均分數裡
+        GROUP BY f.user_id
+        ORDER BY avg_score DESC
+    `;
+
+    db.all(sql, [sessionId], (err, rows) => {
+        if (err) return res.status(500).json({ error: "生成報表失敗" });
+        res.json(rows);
+    });
+});
+
 // ==========================================
 // C 區：數據傳輸與戰情室 (核心 Bug 修正區)
 // ==========================================

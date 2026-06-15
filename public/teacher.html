@@ -7,31 +7,17 @@
         content="default-src 'self' https://cdn.jsdelivr.net; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; connect-src 'self' http://localhost:3000 https://cdn.jsdelivr.net; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net;">
     <title>智慧教室 - 教師端</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js"></script>
     <style>
-        .status-focused {
-            color: #198754;
-            font-weight: bold;
-        }
-
-        .status-sleeping {
-            color: #dc3545;
-            font-weight: bold;
-        }
-
-        .status-absent {
-            color: #dc3545;
-            font-weight: bold;
-        }
-
-        .status-on-break {
-            color: #ffc107;
-            font-weight: bold;
-        }
-
-        .status-offline {
-            color: #6c757d;
-            font-style: italic;
-        }
+        .status-focused { color: #198754; font-weight: bold; }
+        .status-sleeping { color: #dc3545; font-weight: bold; }
+        .status-absent { color: #dc3545; font-weight: bold; }
+        .status-on-break { color: #ffc107; font-weight: bold; }
+        .status-offline { color: #6c757d; font-style: italic; }
+        /* 讓歷史紀錄的清單按鈕在暗黑模式下更好看 */
+        .history-btn { background-color: #343a40; border-color: #495057; color: white; }
+        .history-btn:hover { background-color: #495057; color: white; }
+        .history-btn.active { background-color: #0d6efd; border-color: #0d6efd; color: white; }
     </style>
 </head>
 
@@ -65,24 +51,20 @@
                 <hr>
                 <div class="mb-3">
                     <label class="form-label small text-secondary">修改顯示名稱</label>
-                    <input type="text" id="newNameInput" class="form-control bg-dark text-white border-secondary mb-2"
-                        placeholder="輸入新名稱">
+                    <input type="text" id="newNameInput" class="form-control bg-dark text-white border-secondary mb-2" placeholder="輸入新名稱">
 
-                    <a class="text-info small text-decoration-none d-block mb-2" data-bs-toggle="collapse"
-                        href="#passwordCollapse">
+                    <a class="text-info small text-decoration-none d-block mb-2" data-bs-toggle="collapse" href="#passwordCollapse">
                         + 修改密碼 (點擊展開)
                     </a>
                     <div class="collapse" id="passwordCollapse">
                         <div class="card card-body bg-dark border-secondary p-2">
                             <label class="form-label small text-secondary">新密碼</label>
-                            <input type="password" id="newPwdInput"
-                                class="form-control form-control-sm bg-dark text-white border-secondary mb-3">
+                            <input type="password" id="newPwdInput" class="form-control form-control-sm bg-dark text-white border-secondary mb-3">
                         </div>
                     </div>
 
                     <label class="form-label small text-warning mt-3">請輸入「目前密碼」以確認身分 *</label>
-                    <input type="password" id="currentPasswordInput"
-                        class="form-control bg-dark text-white border-warning mb-3" placeholder="必填">
+                    <input type="password" id="currentPasswordInput" class="form-control bg-dark text-white border-warning mb-3" placeholder="必填">
 
                     <button onclick="updateProfile()" class="btn btn-warning w-100 shadow-sm fw-bold">確認修改</button>
                 </div>
@@ -96,54 +78,107 @@
     </div>
 
     <div class="container mt-4">
-        <div id="lobbySection" class="card bg-secondary p-5 shadow text-center">
-            <h2>開始一場新課堂</h2>
-            <div class="mx-auto mt-4" style="max-width: 400px;">
-                <input type="text" id="classNameInput" class="form-control form-control-lg mb-3" placeholder="課堂名稱">
-                <button onclick="createClass()" class="btn btn-primary btn-lg w-100 shadow">建立教室</button>
-            </div>
-        </div>
+        
+        <ul class="nav nav-tabs border-secondary mb-4" id="teacherTab" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active fw-bold text-info bg-dark border-secondary border-bottom-0" id="live-tab" data-bs-toggle="tab" data-bs-target="#live-panel" type="button" role="tab">📡 即時戰情室</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link fw-bold text-secondary bg-dark border-secondary" id="history-tab" data-bs-toggle="tab" data-bs-target="#history-panel" type="button" role="tab">📁 歷史報表</button>
+            </li>
+        </ul>
 
-        <div id="dashboardSection" style="display:none;">
-            <div class="alert alert-info d-flex justify-content-between align-items-center shadow">
-                <div>
-                    <h4 class="mb-1 d-flex align-items-center">
-                        課堂代碼：<strong id="displayRoomCode" class="text-danger fs-3 me-3">------</strong>
-                        <button onclick="copyRoomCode()"
-                            class="btn btn-sm btn-outline-primary shadow-sm rounded-pill px-3">📋 複製代碼</button>
-                    </h4>
-                    <span id="roomStatusBadge" class="badge bg-primary">即時監控中</span>
+        <div class="tab-content" id="teacherTabContent">
+            
+            <div class="tab-pane fade show active" id="live-panel" role="tabpanel">
+                
+                <div id="lobbySection" class="card bg-secondary p-5 shadow text-center border-0">
+                    <h2>開始一場新課堂</h2>
+                    <div class="mx-auto mt-4" style="max-width: 400px;">
+                        <input type="text" id="classNameInput" class="form-control form-control-lg mb-3" placeholder="課堂名稱">
+                        <button onclick="createClass()" class="btn btn-primary btn-lg w-100 shadow">建立教室</button>
+                    </div>
                 </div>
-                <div>
-                    <button id="pauseClassBtn" onclick="togglePauseClass()"
-                        class="btn btn-warning fw-bold shadow-sm me-2">⏸️ 暫停課程</button>
-                    <button onclick="endClass()" class="btn btn-outline-dark fw-bold shadow-sm">結束課程並解散</button>
+
+                <div id="dashboardSection" style="display:none;">
+                    <div class="alert alert-info d-flex justify-content-between align-items-center shadow border-0">
+                        <div>
+                            <h4 class="mb-1 d-flex align-items-center text-dark">
+                                課堂代碼：<strong id="displayRoomCode" class="text-danger fs-3 me-3">------</strong>
+                                <button onclick="copyRoomCode()" class="btn btn-sm btn-outline-primary shadow-sm rounded-pill px-3 fw-bold">📋 複製代碼</button>
+                            </h4>
+                            <span id="roomStatusBadge" class="badge bg-primary">即時監控中</span>
+                        </div>
+                        <div>
+                            <button id="pauseClassBtn" onclick="togglePauseClass()" class="btn btn-warning fw-bold shadow-sm me-2">⏸️ 暫停課程</button>
+                            <button onclick="endClass()" class="btn btn-outline-dark fw-bold shadow-sm">結束課程並解散</button>
+                        </div>
+                    </div>
+
+                    <div class="card bg-dark border-secondary shadow mt-4">
+                        <div class="card-header border-secondary d-flex justify-content-between align-items-center">
+                            <h5 class="mb-0">即時學生動態</h5>
+                            <small class="text-secondary" id="lastUpdateTime">尚未更新</small>
+                        </div>
+                        <div class="card-body p-0">
+                            <table class="table table-dark table-hover mb-0 text-center align-middle">
+                                <thead>
+                                    <tr class="text-secondary">
+                                        <th>學生名稱</th>
+                                        <th>即時分數</th>
+                                        <th>目前狀態</th>
+                                        <th>最後更新</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="studentTableBody">
+                                    <tr>
+                                        <td colspan="4" class="text-muted py-4">等待學生加入...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
                 </div>
             </div>
 
-            <div class="card bg-dark border-secondary shadow mt-4">
-                <div class="card-header border-secondary d-flex justify-content-between align-items-center">
-                    <h5 class="mb-0">即時學生動態</h5>
-                    <small class="text-secondary" id="lastUpdateTime">尚未更新</small>
-                </div>
-                <div class="card-body p-0">
-                    <table class="table table-dark table-hover mb-0 text-center align-middle">
-                        <thead>
-                            <tr class="text-secondary">
-                                <th>學生名稱</th>
-                                <th>即時分數</th>
-                                <th>目前狀態</th>
-                                <th>最後更新</th>
-                            </tr>
-                        </thead>
-                        <tbody id="studentTableBody">
-                            <tr>
-                                <td colspan="4" class="text-muted py-4">等待學生加入...</td>
-                            </tr>
-                        </tbody>
-                    </table>
+            <div class="tab-pane fade" id="history-panel" role="tabpanel">
+                <div class="row">
+                    <div class="col-md-4 mb-3">
+                        <h5 class="mb-3 text-info">📚 過去開課紀錄</h5>
+                        <div class="list-group shadow-sm" id="historyList">
+                            <div class="text-muted p-3">載入中...</div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-8">
+                        <div class="card shadow border-0 bg-light text-dark" id="reportCard" style="display:none;">
+                            <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+                                <h5 class="mb-0" id="reportTitle">課程報表</h5>
+                                <button class="btn btn-sm btn-danger fw-bold shadow-sm" onclick="exportPDF()">📄 匯出 PDF</button>
+                            </div>
+                            <div class="card-body p-4" id="reportContent">
+                                <div class="text-center mb-4 d-none" id="pdfHeader">
+                                    <h3 class="fw-bold text-primary">SmartClassroom 課堂結算成績單</h3>
+                                    <p class="text-muted mb-0" id="pdfSubtitle">--</p>
+                                </div>
+                                
+                                <table class="table table-hover table-striped text-center align-middle border">
+                                    <thead class="table-dark">
+                                        <tr>
+                                            <th>學生姓名</th>
+                                            <th>平均專注度</th>
+                                            <th>最終狀態</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="reportTableBody">
+                                        </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
+
         </div>
     </div>
 
@@ -157,7 +192,6 @@
             document.getElementById('sidebarName').innerText = localStorage.getItem('display_name') || '老師';
         };
 
-        // 🚀 自訂提示框 (取代 alert)
         function showMessage(msg, isSuccess) {
             const msgBox = document.getElementById('sysMsg');
             msgBox.className = `alert text-center p-2 mb-3 fw-bold shadow ${isSuccess ? 'alert-success text-success' : 'alert-danger text-danger'}`;
@@ -166,7 +200,9 @@
             setTimeout(() => { msgBox.classList.add('d-none'); }, 3000);
         }
 
-        // 🚀 核心修復：合併修改名稱與密碼的邏輯 (對齊 server.js)
+        // ==========================================
+        // 帳號與開課邏輯 (保持不變)
+        // ==========================================
         async function updateProfile() {
             const newName = document.getElementById('newNameInput').value;
             const newPwd = document.getElementById('newPwdInput').value;
@@ -175,13 +211,10 @@
             if (!currentPwd) return showMessage("⚠️ 請輸入目前密碼以驗證身分", false);
             if (!newName && !newPwd) return showMessage("💡 請至少輸入新名稱或新密碼", false);
 
-            const userId = localStorage.getItem('id'); // 🚀 統一讀取 'id'
+            const userId = localStorage.getItem('id'); 
 
             try {
-                const payload = {
-                    id: userId,
-                    current_password: currentPwd
-                };
+                const payload = { id: userId, current_password: currentPwd };
                 if (newName) payload.display_name = newName;
                 if (newPwd) payload.new_password = newPwd;
 
@@ -201,7 +234,6 @@
                         localStorage.setItem('display_name', newName);
                         document.getElementById('sidebarName').innerText = newName;
                     }
-                    // 清空欄位
                     document.getElementById('newNameInput').value = '';
                     document.getElementById('newPwdInput').value = '';
                     document.getElementById('currentPasswordInput').value = '';
@@ -314,19 +346,15 @@
 
         function copyRoomCode() {
             const code = document.getElementById('displayRoomCode').innerText;
-
-            // 確保代碼已經產生，而不是預設的 ------
             if (code && code !== '------') {
                 navigator.clipboard.writeText(code).then(() => {
                     showMessage("✅ 課堂代碼已複製到剪貼簿！", true);
                 }).catch(err => {
                     showMessage("❌ 複製失敗，請手動反白複製", false);
-                    console.error('複製失敗:', err);
                 });
             }
         }
 
-        // 🚀 老師端：暫停/恢復 課程邏輯
         let isClassPaused = false;
         async function togglePauseClass() {
             if (!currentSessionId) return;
@@ -345,7 +373,6 @@
                 const btn = document.getElementById('pauseClassBtn');
                 const badge = document.getElementById('roomStatusBadge');
                 
-                // 切換按鈕與標籤外觀
                 if (isClassPaused) {
                     btn.innerHTML = '▶️ 恢復課程';
                     btn.classList.replace('btn-warning', 'btn-success');
@@ -360,6 +387,148 @@
                     badge.classList.remove('text-dark');
                 }
             }
+        }
+
+        // ==========================================
+        // 🚀 📁 歷史報表區塊邏輯 (Task 6 新增)
+        // ==========================================
+
+        // 綁定頁籤切換事件：點擊「歷史報表」時自動撈取資料
+        document.getElementById('history-tab').addEventListener('click', async () => {
+            // 切換頁籤樣式
+            document.getElementById('history-tab').classList.replace('text-secondary', 'text-info');
+            document.getElementById('history-tab').classList.replace('border-bottom', 'border-bottom-0');
+            document.getElementById('live-tab').classList.replace('text-info', 'text-secondary');
+            
+            try {
+                const res = await fetch('http://localhost:3000/api/history/rooms', {
+                    headers: { 'x-teacher-id': localStorage.getItem('id') }
+                });
+                const rooms = await res.json();
+                
+                const list = document.getElementById('historyList');
+                list.innerHTML = ''; 
+
+                if (rooms.length === 0) {
+                    list.innerHTML = '<div class="alert alert-secondary">尚無開課紀錄</div>';
+                    return;
+                }
+
+                rooms.forEach(room => {
+                    const date = new Date(room.created_at + 'Z').toLocaleString();
+                    const btn = document.createElement('button');
+                    btn.className = 'list-group-item list-group-item-action history-btn d-flex justify-content-between align-items-center mb-1 rounded';
+                    btn.innerHTML = `
+                        <div>
+                            <strong class="fs-5">${room.class_name}</strong><br>
+                            <small class="text-light opacity-75">${date}</small>
+                        </div>
+                        <span class="badge ${room.status === 'ended' ? 'bg-secondary' : 'bg-success'} rounded-pill shadow-sm">
+                            ${room.status === 'ended' ? '已結束' : '進行中'}
+                        </span>
+                    `;
+                    btn.onclick = () => {
+                        document.querySelectorAll('#historyList button').forEach(b => b.classList.remove('active'));
+                        btn.classList.add('active');
+                        loadReport(room.session_id, room.class_name, date);
+                    };
+                    list.appendChild(btn);
+                });
+            } catch (error) {
+                console.error("無法載入歷史紀錄", error);
+            }
+        });
+
+        // 點回即時戰情室時恢復樣式
+        document.getElementById('live-tab').addEventListener('click', () => {
+            document.getElementById('live-tab').classList.replace('text-secondary', 'text-info');
+            document.getElementById('history-tab').classList.replace('text-info', 'text-secondary');
+        });
+
+        // 載入右側詳細報表
+        async function loadReport(sessionId, className, date) {
+            document.getElementById('reportCard').style.display = 'block';
+            document.getElementById('reportTitle').innerText = `📊 ${className} (結算報表)`;
+            document.getElementById('pdfSubtitle').innerText = `開課時間：${date}`;
+
+            try {
+                const res = await fetch(`http://localhost:3000/api/reports/${sessionId}`);
+                const reports = await res.json();
+
+                const tbody = document.getElementById('reportTableBody');
+                tbody.innerHTML = '';
+                
+                if(reports.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="3" class="text-muted py-4">本堂課無學生紀錄</td></tr>';
+                    return;
+                }
+
+                reports.forEach(r => {
+                    let scoreClass = r.avg_score >= 80 ? 'text-success' : (r.avg_score < 60 ? 'text-danger' : 'text-warning');
+                    let statusIcon = '✅';
+                    let statusText = r.final_status || '未知';
+                    
+                    if(statusText === 'Absent' || statusText === 'Offline') { statusIcon = '❌'; statusText = '異常離線'; }
+                    else if(statusText === 'On_Break' || statusText === 'Class_Paused') { statusIcon = '☕'; statusText = '休息中'; }
+                    else if(statusText === 'Left') { statusIcon = '🚪'; statusText = '主動離開'; }
+                    else if(statusText === 'Focused') { statusText = '專注中'; }
+                    else if(statusText === 'Sleeping') { statusIcon = '💤'; statusText = '睡著了'; }
+                    
+                    tbody.innerHTML += `
+                        <tr>
+                            <td class="fw-bold fs-6">${r.display_name}</td>
+                            <td class="${scoreClass} fw-bold fs-5">${r.avg_score}%</td>
+                            <td class="text-secondary">${statusIcon} ${statusText}</td>
+                        </tr>
+                    `;
+                });
+            } catch (error) {
+                console.error("無法載入報表", error);
+            }
+        }
+
+        // 匯出 PDF 的黑魔法
+        // 匯出 PDF 的黑魔法 (防呆升級版)
+        function exportPDF() {
+            const element = document.getElementById('reportContent');
+            const header = document.getElementById('pdfHeader');
+            
+            // 匯出前：顯示列印標頭，隱藏陰影與圓角讓排版更平整
+            header.classList.remove('d-none');
+            element.classList.remove('p-4');
+            element.classList.add('p-2');
+
+            const opt = {
+                margin:       15,
+                filename:     `專注度報表_${Date.now()}.pdf`,
+                image:        { type: 'jpeg', quality: 0.98 },
+                html2canvas:  { scale: 2, useCORS: true },
+                jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            };
+            
+            // 確保 html2pdf 有成功載入
+            if (typeof html2pdf === 'undefined') {
+                showMessage("❌ PDF 套件載入失敗，請檢查網路狀態", false);
+                // 恢復 UI
+                header.classList.add('d-none');
+                element.classList.add('p-4');
+                element.classList.remove('p-2');
+                return;
+            }
+
+            html2pdf().set(opt).from(element).save().then(() => {
+                // 匯出後：恢復原本的 UI 狀態
+                header.classList.add('d-none');
+                element.classList.add('p-4');
+                element.classList.remove('p-2');
+            }).catch(err => {
+                console.error("PDF 匯出錯誤:", err);
+                showMessage("❌ PDF 匯出發生錯誤", false);
+                // 就算發生錯誤，也要把 UI 恢復原狀！
+                header.classList.add('d-none');
+                element.classList.add('p-4');
+                element.classList.remove('p-2');
+            });
         }
     </script>
 </body>
