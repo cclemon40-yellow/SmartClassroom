@@ -677,6 +677,21 @@
                 header.classList.add('d-none');
             });
         }
+        // ==========================================
+        // 🚀 終極防呆防護：攔截視窗關閉事件 (按 X 或 Alt+F4)
+        // ==========================================
+        window.addEventListener('beforeunload', (event) => {
+            // 如果老師正在開課中，卻試圖關閉視窗
+            if (currentSessionId) {
+                // 發送「結束課程」的 API，並啟用 keepalive 確保必定送達
+                fetch('http://192.168.0.112:3000/api/rooms/end', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ session_id: currentSessionId }),
+                    keepalive: true // 🛡️ 關鍵魔法：視窗關閉後依然在背景完成傳輸
+                });
+            }
+        });
     </script>
 </body>
 </html>
