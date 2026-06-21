@@ -1,2 +1,13 @@
-node_modules
-database.sqlite
+# 忽略 Node.js 依賴套件
+node_modules/
+
+# 忽略打包後的桌面應用程式資料夾
+dist/
+build/
+
+# 忽略作業系統產生的隱藏垃圾檔
+.DS_Store
+Thumbs.db
+
+# (選擇性) 忽略資料庫檔案，避免把測試的假帳號推送到雲端公開
+# database.sqlite

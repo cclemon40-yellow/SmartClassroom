@@ -8,12 +8,14 @@ app.commandLine.appendSwitch('enable-zero-copy');
 function createWindow() {
     // 建立瀏覽器視窗
     const win = new BrowserWindow({
-        width: 1200,
+        width: 1280,
         height: 800,
+        title: "Smart Classroom Focus Tracker",
+        autoHideMenuBar: true, // 隱藏上方的選單列讓畫面更像獨立軟體
         webPreferences: {
-            nodeIntegration: false,    // 🚀 改成 false (這是關鍵！)
-            contextIsolation: true,    // 🚀 改成 true
-            backgroundThrottling: false,
+            nodeIntegration: false,    
+            contextIsolation: true,    
+            backgroundThrottling: false, // 🚀 突破背景休眠限制
             webSecurity: false
         }
     });
@@ -31,12 +33,6 @@ function createWindow() {
 
     // 讀取進入點檔案
     win.loadFile(path.join(__dirname, 'public/index.html'));
-
-    // 開發階段建議開啟：自動打開開發者工具，方便看有沒有報錯
-    // win.webContents.openDevTools();
-
-    // 移除預設選單列 (視需求開啟)
-    // win.setMenu(null); 
 }
 
 // 當 Electron 準備好時執行

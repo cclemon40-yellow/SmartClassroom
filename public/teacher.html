@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self' https://cdn.jsdelivr.net; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; connect-src 'self' http://localhost:3000 https://cdn.jsdelivr.net; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net;">
+        content="default-src 'self' https://cdn.jsdelivr.net; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; connect-src 'self' http://192.168.0.112:3000 https://cdn.jsdelivr.net; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net;">
     <title>智慧教室 - 教師端</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js"></script>
@@ -218,7 +218,7 @@
                 if (newName) payload.display_name = newName;
                 if (newPwd) payload.new_password = newPwd;
 
-                const res = await fetch('http://localhost:3000/api/users/profile', {
+                const res = await fetch('http://192.168.0.112:3000/api/users/profile', {
                     method: 'PUT',
                     headers: {
                         'Content-Type': 'application/json',
@@ -258,7 +258,7 @@
         async function handleLogout() {
             if (currentSessionId) {
                 if (!confirm("⚠️ 警告：課程尚未結束！確定要登出並強制解散課程嗎？")) return;
-                await fetch('http://localhost:3000/api/rooms/end', {
+                await fetch('http://192.168.0.112:3000/api/rooms/end', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ session_id: currentSessionId })
@@ -274,7 +274,7 @@
             const className = document.getElementById('classNameInput').value;
             if (!className) return showMessage("請輸入課程名稱", false);
 
-            const res = await fetch('http://localhost:3000/api/rooms/create', {
+            const res = await fetch('http://192.168.0.112:3000/api/rooms/create', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ teacher_id: localStorage.getItem('id'), class_name: className })
@@ -293,7 +293,7 @@
 
         async function endClass() {
             if (!confirm("確定要結束課程嗎？")) return;
-            const res = await fetch('http://localhost:3000/api/rooms/end', {
+            const res = await fetch('http://192.168.0.112:3000/api/rooms/end', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ session_id: currentSessionId })
@@ -312,7 +312,7 @@
         async function fetchLatestData() {
             if (!currentSessionId) return;
             try {
-                const res = await fetch(`http://localhost:3000/api/logs/${currentSessionId}`, {
+                const res = await fetch(`http://192.168.0.112:3000/api/logs/${currentSessionId}`, {
                     headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
                 });
                 if (res.ok) {
@@ -347,11 +347,42 @@
         function copyRoomCode() {
             const code = document.getElementById('displayRoomCode').innerText;
             if (code && code !== '------') {
-                navigator.clipboard.writeText(code).then(() => {
-                    showMessage("✅ 課堂代碼已複製到剪貼簿！", true);
-                }).catch(err => {
-                    showMessage("❌ 複製失敗，請手動反白複製", false);
-                });
+                
+                // 方案 A：如果是在 HTTPS 或是 localhost 安全環境
+                if (navigator.clipboard && window.isSecureContext) {
+                    navigator.clipboard.writeText(code).then(() => {
+                        showMessage("✅ 課堂代碼已複製到剪貼簿！", true);
+                    }).catch(err => {
+                        showMessage("❌ 複製失敗，請手動反白複製", false);
+                    });
+                } 
+                // 方案 B：如果是在 HTTP 區網環境 (192.168.X.X)
+                else {
+                    // 偷偷生出一個隱藏的輸入框，把代碼放進去，選取後執行複製
+                    const textArea = document.createElement("textarea");
+                    textArea.value = code;
+                    // 把它藏到畫面外面，不要讓使用者看到
+                    textArea.style.position = "fixed";
+                    textArea.style.left = "-99999px";
+                    document.body.appendChild(textArea);
+                    
+                    textArea.focus();
+                    textArea.select();
+                    
+                    try {
+                        const successful = document.execCommand('copy');
+                        if (successful) {
+                            showMessage("✅ 課堂代碼已複製！(區網相容模式)", true);
+                        } else {
+                            showMessage("❌ 複製失敗，請手動反白複製", false);
+                        }
+                    } catch (err) {
+                        showMessage("❌ 系統不支援自動複製，請手動反白", false);
+                    }
+                    
+                    // 複製完後把隱藏的輸入框刪掉，毀屍滅跡
+                    document.body.removeChild(textArea);
+                }
             }
         }
 
@@ -362,7 +393,7 @@
             if (!confirm(`確定要「${action}」課程嗎？學生端將收到通知。`)) return;
 
             const newStatus = isClassPaused ? 'active' : 'paused';
-            const res = await fetch('http://localhost:3000/api/rooms/toggle_pause', {
+            const res = await fetch('http://192.168.0.112:3000/api/rooms/toggle_pause', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ session_id: currentSessionId, status: newStatus })
@@ -401,7 +432,7 @@
             document.getElementById('live-tab').classList.replace('text-info', 'text-secondary');
             
             try {
-                const res = await fetch('http://localhost:3000/api/history/rooms', {
+                const res = await fetch('http://192.168.0.112:3000/api/history/rooms', {
                     headers: { 'x-teacher-id': localStorage.getItem('id') }
                 });
                 const rooms = await res.json();
@@ -452,7 +483,7 @@
             document.getElementById('pdfSubtitle').innerText = `開課時間：${date}`;
 
             try {
-                const res = await fetch(`http://localhost:3000/api/reports/${sessionId}`);
+                const res = await fetch(`http://192.168.0.112:3000/api/reports/${sessionId}`);
                 const reports = await res.json();
 
                 const tbody = document.getElementById('reportTableBody');

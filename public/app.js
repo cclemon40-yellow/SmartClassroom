@@ -92,7 +92,7 @@ async function startAICamera(sessionId) {
             drawOverlay(canvasCtx, "⏸️ 課程已暫停，請休息", "#17a2b8");
             updateStatusBadge("Class_Paused", null);
             canvasCtx.restore();
-            return; // 🎯 直接結束這次運算，不扣分、不抓臉！
+            return; // 🎯 直接結束這次運算，不扣分、不抓臉
         }
 
         if (isOnBreak) {
@@ -237,7 +237,7 @@ async function startAICamera(sessionId) {
 async function forceUploadStatus(status, score) {
     if (!currentSessionId) return;
     try {
-        const res = await fetch('http://localhost:3000/api/logs', {
+        const res = await fetch('http://192.168.0.112:3000/api/logs', {
             method: 'POST',
             mode: 'cors',
             headers: {

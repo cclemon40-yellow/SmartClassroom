@@ -255,6 +255,6 @@ db.run(`UPDATE Rooms SET status = 'ended', room_code = NULL WHERE status = 'acti
     if (!err) console.log("🧹 系統重啟：已清理幽靈教室");
 });
 
-app.listen(PORT, () => {
-    console.log(`🚀 Server running on http://localhost:${PORT}`);
+app.listen(PORT, '0.0.0.0', () => {
+    console.log(`伺服器已啟動！請在其他電腦連線至你的 IP:${PORT}`);
 });
