@@ -250,9 +250,69 @@
         let currentSessionId = null;
         let dashboardInterval = null;
 
-        window.onload = () => {
+        // 🚀 升級版：系統初始化與斷線重連機制
+        window.onload = async () => {
             if (localStorage.getItem('role') !== 'teacher') window.location.href = 'index.html';
             document.getElementById('sidebarName').innerText = localStorage.getItem('display_name') || '老師';
+
+            try {
+                // 1. 去後端抓取該老師所有的課程歷史
+                const res = await fetch('http://192.168.0.112:3000/api/history/rooms', {
+                    headers: { 'x-teacher-id': localStorage.getItem('id') }
+                });
+                const rooms = await res.json();
+                
+                // 2. 尋找是否有狀態「不是 ended」的房間 (可能是 active 或 paused)
+                const activeRoom = rooms.find(r => r.status !== 'ended');
+                
+                if (activeRoom) {
+                    // 3. 彈出提示框讓老師選擇
+                    const wantToRejoin = confirm(`💡 系統偵測到您有尚未結束的課程「${activeRoom.class_name}」！\n\n[確定]：重新回到該戰情室監控\n[取消]：直接強制結束並回收該課程`);
+                    
+                    if (wantToRejoin) {
+                        // 🟢 選擇重連：還原戰情室狀態
+                        currentSessionId = activeRoom.session_id;
+                        document.getElementById('displayRoomCode').innerText = activeRoom.room_code;
+                        
+                        // 切換到戰情室畫面
+                        const lobby = document.getElementById('lobbySection');
+                        const dashboard = document.getElementById('dashboardSection');
+                        lobby.classList.remove('d-flex');
+                        lobby.classList.add('d-none');
+                        dashboard.style.display = '';
+                        dashboard.classList.add('d-flex');
+                        
+                        // 鎖定登出按鈕
+                        document.getElementById('navLogoutBtn').disabled = true;
+                        document.getElementById('navLogoutBtn').innerText = '開課中請先結束課程';
+                        
+                        // 判斷該課程是否處於「暫停中」並還原 UI
+                        isClassPaused = (activeRoom.status === 'paused');
+                        if (isClassPaused) {
+                            const btn = document.getElementById('pauseClassBtn');
+                            const badge = document.getElementById('roomStatusBadge');
+                            btn.innerHTML = '▶️ 恢復課程';
+                            btn.className = 'btn btn-success fw-bold shadow-sm me-2 text-white';
+                            badge.innerHTML = "⏸️ 課程暫停中";
+                            badge.className = 'badge bg-warning bg-opacity-25 text-warning border border-warning px-3 py-2 rounded-pill shadow-sm';
+                        }
+                        
+                        startDashboard();
+                        showMessage("✅ 已成功重連至戰情室！", true);
+                        
+                    } else {
+                        // 🔴 選擇強制關閉：打 API 把房間設為 ended
+                        await fetch('http://192.168.0.112:3000/api/rooms/end', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ session_id: activeRoom.session_id })
+                        });
+                        showMessage("🧹 已為您強制結束並回收舊課程", true);
+                    }
+                }
+            } catch (err) {
+                console.error("檢查未結束課程失敗", err);
+            }
         };
 
         function showMessage(msg, isSuccess) {
