@@ -372,10 +372,24 @@ function updateStatusBadge(status, score) {
 }
 
 function drawOverlay(ctx, text, color) {
+    // 1. 先畫半透明黑底 (這個沒有左右之分，直接畫)
     ctx.fillStyle = "rgba(0,0,0,0.75)";
     ctx.fillRect(0, 0, 640, 480);
+
+    // 2. 儲存畫筆狀態
+    ctx.save();
+
+    // 3. 把畫筆水平翻轉 (故意畫反)
+    ctx.scale(-1, 1);
+
+    // 4. 設定文字樣式 (套用 V2.0 科技字體)
     ctx.fillStyle = color;
-    ctx.font = "bold 32px Arial";
+    ctx.font = "bold 32px 'Share Tech Mono', 'Inter', sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(text, 320, 240);
+
+    // 5. 畫上文字！注意：因為畫布 X 軸反轉了，原本的 320 必須變成 -320
+    ctx.fillText(text, -320, 240);
+
+    // 6. 恢復畫筆狀態，以免影響到後續 AI 臉部網格的繪製
+    ctx.restore();
 }

@@ -3,43 +3,155 @@
 
 <head>
     <meta charset="UTF-8">
-    <title>智慧教室 - 登入系統</title>
+    <title>SmartClassroom - 系統登入</title>
+    <!-- 導入科技字體 -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        /* 🌌 系統級暗黑主題背景 */
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at center, #1a1e29, #0d1017);
+            color: #e2e8f0;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* 💎 懸浮玻璃面板 */
+        .glass-panel {
+            background: rgba(20, 25, 35, 0.6);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+        }
+
+        /* 科技感字體 */
+        .tech-font {
+            font-family: 'Share Tech Mono', monospace;
+            letter-spacing: 1px;
+        }
+
+        /* 客製化輸入框 (暗黑高對比) */
+        .form-control, .form-select {
+            background-color: rgba(0, 0, 0, 0.3) !important;
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            color: #ffffff !important;
+            padding: 12px 16px;
+        }
+
+        .form-control:focus, .form-select:focus {
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.3) !important;
+            border-color: #3b82f6 !important;
+        }
+
+        .form-control::placeholder {
+            color: rgba(255, 255, 255, 0.4) !important;
+        }
+
+        /* 系統提示框層級與動畫 */
+        #sysMsg {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 9999;
+            width: 90%;
+            max-width: 400px;
+        }
+
+        /* 登入卡片主體 */
+        .login-card {
+            width: 100%;
+            max-width: 420px;
+            border-top: 4px solid #3b82f6;
+            animation: fadeIn 0.8s ease-out;
+        }
+        
+        .register-mode {
+            border-top: 4px solid #10b981 !important;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* 連結特效 */
+        .glow-link {
+            color: #60a5fa;
+            text-decoration: none;
+            transition: all 0.3s ease;
+        }
+        .glow-link:hover {
+            color: #93c5fd;
+            text-shadow: 0 0 10px rgba(96, 165, 250, 0.5);
+        }
+    </style>
 </head>
 
-<body class="bg-dark text-white">
-    <div class="container mt-5" style="max-width: 450px;">
-        <div class="card bg-secondary p-4 shadow">
-            <h2 class="text-center mb-4">智慧教室系統</h2>
+<body>
 
-            <div id="sysMsg" class="alert d-none text-center p-2 mb-3 fw-bold"></div>
+    <!-- 絕對置頂的系統提示框 -->
+    <div id="sysMsg" class="alert d-none text-center p-3 mb-3 fw-bold shadow-lg glass-panel text-white border-0"></div>
 
-            <div id="loginSection">
-                <input type="text" id="L_user" class="form-control mb-2" placeholder="帳號" inputmode="url"
+    <div class="login-card glass-panel p-5 shadow-lg" id="mainCard">
+        
+        <div class="text-center mb-5">
+            <h2 class="fw-bold text-white tracking-wide mb-1" style="letter-spacing: 1px;">Smart<span class="text-primary" id="titleHighlight">Class</span></h2>
+            <span class="badge bg-secondary bg-opacity-25 text-secondary border border-secondary rounded-pill mt-1 tech-font" id="subtitleBadge">SYSTEM LOGIN</span>
+        </div>
+
+        <!-- ================= 登入區塊 ================= -->
+        <div id="loginSection">
+            <div class="mb-3">
+                <label class="form-label small text-secondary fw-bold tech-font">USERNAME</label>
+                <input type="text" id="L_user" class="form-control tech-font" placeholder="帳號" inputmode="url"
                     oninput="this.value = this.value.replace(/[^a-zA-Z0-9_.-]/g, '')" onkeypress="checkEnter(event)">
+            </div>
 
-                <input type="password" id="L_pass" class="form-control mb-3" placeholder="密碼" inputmode="url"
+            <div class="mb-4">
+                <label class="form-label small text-secondary fw-bold tech-font">PASSWORD</label>
+                <input type="password" id="L_pass" class="form-control" placeholder="密碼" inputmode="url"
                     onkeypress="checkEnter(event)">
-
-                <button onclick="handleLogin()" class="btn btn-primary w-100">登入</button>
-                <p class="mt-3 text-center">還沒帳號？ <a href="#" onclick="toggle(false)" class="text-info">去註冊</a></p>
             </div>
 
-            <div id="regSection" style="display:none;">
-                <input type="text" id="R_user" class="form-control mb-2" placeholder="新帳號" inputmode="url"
+            <button onclick="handleLogin()" class="btn btn-primary w-100 fw-bold py-2 shadow" style="background: linear-gradient(135deg, #3b82f6, #2563eb); border: none;">登入</button>
+            <p class="mt-4 text-center small text-secondary">還沒註冊？ <a href="#" onclick="toggle(false)" class="glow-link fw-bold">前往註冊</a></p>
+        </div>
+
+        <!-- ================= 註冊區塊 ================= -->
+        <div id="regSection" style="display:none;">
+            <div class="mb-3">
+                <label class="form-label small text-secondary fw-bold tech-font">NEW USERNAME</label>
+                <input type="text" id="R_user" class="form-control tech-font" placeholder="設定帳號 (僅限英數)" inputmode="url"
                     oninput="this.value = this.value.replace(/[^a-zA-Z0-9_.-]/g, '')">
-
-                <input type="password" id="R_pass" class="form-control mb-2" placeholder="新密碼" inputmode="url">
-
-                <input type="text" id="R_name" class="form-control mb-2" placeholder="顯示名稱 (如: 林同學)">
-
-                <select id="R_role" class="form-select mb-3">
-                    <option value="student">我是學生</option>
-                    <option value="teacher">我是老師</option>
-                </select>
-                <button onclick="handleRegister()" class="btn btn-success w-100">建立帳號</button>
-                <p class="mt-3 text-center"><a href="#" onclick="toggle(true)" class="text-info">回登入頁</a></p>
             </div>
+
+            <div class="mb-3">
+                <label class="form-label small text-secondary fw-bold tech-font">NEW PASSWORD</label>
+                <input type="password" id="R_pass" class="form-control" placeholder="設定密碼" inputmode="url">
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label small text-secondary fw-bold tech-font">DISPLAY NAME</label>
+                <input type="text" id="R_name" class="form-control" placeholder="顯示名稱 (如: 林同學)">
+            </div>
+
+            <div class="mb-4">
+                <label class="form-label small text-secondary fw-bold tech-font">ROLE ASSIGNMENT</label>
+                <select id="R_role" class="form-select tech-font">
+                    <option value="student">STUDENT</option>
+                    <option value="teacher">TEACHER</option>
+                </select>
+            </div>
+
+            <button onclick="handleRegister()" class="btn btn-success w-100 fw-bold py-2 shadow" style="background: linear-gradient(135deg, #10b981, #059669); border: none;">建立身分 ⚡</button>
+            <p class="mt-4 text-center small text-secondary"><a href="#" onclick="toggle(true)" class="glow-link fw-bold">⬅ 返回登入</a></p>
         </div>
     </div>
 
@@ -55,15 +167,17 @@
             }
         };
 
-        // 🚀 建立自己的安全提示框功能
+        // 🚀 視覺升級版：V2.0 專屬提示框
         function showMessage(msg, isSuccess) {
             const msgBox = document.getElementById('sysMsg');
-            // 設定顏色：成功用綠色，失敗用紅色
-            msgBox.className = `alert text-center p-2 mb-3 ${isSuccess ? 'alert-success text-success' : 'alert-danger text-danger'}`;
+            
+            // 套用毛玻璃與紅綠高光邊框
+            msgBox.className = `alert text-center p-3 mb-3 fw-bold shadow-lg glass-panel text-white border-0 ${isSuccess ? 'border-success' : 'border-danger'}`;
+            msgBox.style.borderTop = `4px solid ${isSuccess ? '#10b981' : '#ef4444'} !important`;
+            
             msgBox.innerText = msg;
             msgBox.classList.remove('d-none');
 
-            // 3秒後自動隱藏
             setTimeout(() => {
                 msgBox.classList.add('d-none');
             }, 3000);
@@ -72,7 +186,24 @@
         function toggle(isLogin) {
             document.getElementById('loginSection').style.display = isLogin ? 'block' : 'none';
             document.getElementById('regSection').style.display = isLogin ? 'none' : 'block';
-            document.getElementById('sysMsg').classList.add('d-none'); // 切換時清空訊息
+            document.getElementById('sysMsg').classList.add('d-none');
+            
+            // 動態切換卡片頂部顏色與標題，增加互動細節
+            const mainCard = document.getElementById('mainCard');
+            const highlight = document.getElementById('titleHighlight');
+            const badge = document.getElementById('subtitleBadge');
+
+            if (isLogin) {
+                mainCard.classList.remove('register-mode');
+                highlight.className = 'text-primary';
+                badge.className = 'badge bg-secondary bg-opacity-25 text-secondary border border-secondary rounded-pill mt-1 tech-font';
+                badge.innerText = 'SYSTEM LOGIN';
+            } else {
+                mainCard.classList.add('register-mode');
+                highlight.className = 'text-success';
+                badge.className = 'badge bg-success bg-opacity-25 text-success border border-success rounded-pill mt-1 tech-font';
+                badge.innerText = 'NEW REGISTRATION';
+            }
         }
 
         async function handleRegister() {
@@ -91,7 +222,6 @@
 
                 if (res.ok) {
                     toggle(true);
-                    // 🚀 呼叫我們自訂的提示框，取代 alert
                     showMessage("註冊成功！請重新登入。", true);
                 } else {
                     showMessage(data.error || data.message, false);
@@ -115,7 +245,6 @@
                 const data = await res.json();
 
                 if (res.ok) {
-                    // 🎯 關鍵修復：同時支援 data.id 與 data.user_id 的寫法，杜絕 undefined 錯誤
                     localStorage.setItem('token', data.token);
                     localStorage.setItem('id', data.id || data.user_id);
                     localStorage.setItem('display_name', data.display_name);
@@ -123,7 +252,6 @@
 
                     window.location.assign(data.role + '.html');
                 } else {
-                    // 🚀 呼叫我們自訂的提示框，取代 alert
                     showMessage(data.error, false);
                 }
             } catch (error) {
@@ -132,10 +260,9 @@
         }
 
         function checkEnter(event) {
-            // 確認按下的是 Enter 鍵
             if (event.key === 'Enter') {
-                event.preventDefault(); // 防止畫面亂跳
-                handleLogin();          // 直接呼叫你的登入函式
+                event.preventDefault(); 
+                handleLogin();          
             }
         }
     </script>
