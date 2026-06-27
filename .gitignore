@@ -11,3 +11,6 @@ Thumbs.db
 
 # (選擇性) 忽略資料庫檔案，避免把測試的假帳號推送到雲端公開
 database.sqlite
+
+firebase-key.json
+
