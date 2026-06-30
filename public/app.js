@@ -3,7 +3,7 @@ let currentSessionId = null;
 
 // 狀態管理
 let userStatus = "Focused";
-let currentScore = 0;
+let currentScore = 100;
 let isOnBreak = false;
 let breakEndTime = 0;
 let breakCooldownTime = 0;
@@ -55,6 +55,21 @@ async function startAICamera(sessionId) {
     window.exports = undefined;
 
     currentSessionId = sessionId;
+
+    // ==========================================
+    // 🚀 關鍵修復：每次進教室，強制重置所有全域變數！
+    // 避免上一堂課的殘留數據引發「初見殺」
+    // ==========================================
+    userStatus = "Focused";
+    currentScore = 100;
+    smoothedScore = 100;
+    sleepCounter = 0;
+    absentCounter = 0;
+    lastBlinkTime = Date.now(); // 👈 最重要的一行：進教室這一刻重新對時！
+    isOnBreak = false;
+    isRoomPaused = false;
+    // ==========================================
+
     const videoElement = document.getElementById('input_video');
     const canvasElement = document.getElementById('output_canvas');
     const canvasCtx = canvasElement.getContext('2d');
@@ -100,6 +115,11 @@ async function startAICamera(sessionId) {
             if (absentOverlay) absentOverlay.style.display = 'none';
             drawOverlay(canvasCtx, currentBreakText, "#ffc107");
         } else if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+
+            // 🚀 關鍵修復：如果是「剛進教室(分數為0)」或「剛回到座位(失去人臉超過15幀)」，重置作弊計時器！
+            if (currentScore === 0 || absentCounter > 15) {
+                lastBlinkTime = Date.now();
+            }
 
             // 🚀 找到臉了，重置失去人臉的計數器
             absentCounter = 0;
@@ -195,6 +215,9 @@ async function startAICamera(sessionId) {
 
         // 關鍵修復：等攝影機準備好畫面，才開始運算 AI
         videoElement.onloadeddata = () => {
+
+            videoElement.onloadeddata = null;
+
             videoElement.play();
             console.log("攝影機已就緒，啟動高速 AI 渲染迴圈...");
 

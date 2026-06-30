@@ -310,7 +310,7 @@
                     classSec.classList.remove('d-none');
                     document.getElementById('navLogoutBtn').classList.add('d-none');
 
-                    if (typeof startSyncLoop === 'function') startSyncLoop();
+                    //if (typeof startSyncLoop === 'function') startSyncLoop();
                     if (typeof startAICamera === 'function') startAICamera(data.session_id);
                 } else { showMessage(data.error, false); }
             } catch (err) { showMessage("連線失敗！", false); }
