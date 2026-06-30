@@ -196,6 +196,12 @@
 
             <div class="video-hud-wrapper">
                 <div id="video-container">
+                    
+                    <!-- 🚀 新增：網格顯示/隱藏切換按鈕 -->
+                    <button id="toggleMeshBtn" class="btn btn-sm btn-dark position-absolute top-0 end-0 m-3 rounded-pill glass-panel text-white shadow-sm border-secondary" onclick="toggleMesh()" style="z-index: 20; opacity: 0.8; transition: 0.3s;">
+                        👁️ 隱藏網格
+                    </button>
+
                     <div id="absentOverlay" style="display:none;">
                         <span class="fs-1 mb-2">⚠️</span>
                         <h2 class="text-white fw-bold tracking-wide">偵測不到人臉</h2>
@@ -272,7 +278,6 @@
                     document.getElementById('newPasswordInput').value = '';
                     document.getElementById('currentPasswordInput').value = '';
 
-                    // 關閉側邊欄
                     const offcanvasEl = document.getElementById('studentSidebar');
                     const offcanvas = bootstrap.Offcanvas.getInstance(offcanvasEl);
                     if(offcanvas) offcanvas.hide();
@@ -303,14 +308,13 @@
 
                     document.getElementById('currentClassName').innerText = data.class_name;
                     
-                    // 🚀 切換畫面邏輯修復
                     const lobby = document.getElementById('lobbySection');
                     const classSec = document.getElementById('classSection');
                     lobby.classList.add('d-none');
                     classSec.classList.remove('d-none');
                     document.getElementById('navLogoutBtn').classList.add('d-none');
 
-                    //if (typeof startSyncLoop === 'function') startSyncLoop();
+                    // 🚀 確保只有這裡啟動相機，不再搶跑！
                     if (typeof startAICamera === 'function') startAICamera(data.session_id);
                 } else { showMessage(data.error, false); }
             } catch (err) { showMessage("連線失敗！", false); }
@@ -341,6 +345,9 @@
 
         async function sendLeftStatus() {
             if (!mySessionId) return;
+            // 如果要離開了，確保關掉迴圈
+            if (typeof syncInterval !== 'undefined' && syncInterval) clearInterval(syncInterval);
+            
             await fetch('http://192.168.0.112:3000/api/logs', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
