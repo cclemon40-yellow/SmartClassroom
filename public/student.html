@@ -132,7 +132,7 @@
             </button>
             <h4 class="mb-0 fw-bold tracking-wide">Smart<span class="text-primary">Class</span> <span class="badge bg-primary bg-opacity-25 text-primary border border-primary rounded-pill ms-2 fs-6">AI Edge Client</span></h4>
         </div>
-        <button id="navLogoutBtn" onclick="handleLogout()" class="btn btn-outline-danger shadow-sm rounded-pill px-4 fw-bold">登出系統</button>
+        <!-- 🚀 已將登出按鈕從這裡移除，移至側邊欄底部 -->
     </header>
 
     <div class="offcanvas offcanvas-start glass-panel text-white border-0" tabindex="-1" id="studentSidebar">
@@ -163,6 +163,11 @@
                 </div>
 
                 <button onclick="updateProfile()" class="btn btn-primary w-100 fw-bold shadow">確認修改</button>
+            </div>
+            
+            <!-- 🚀 新增：登出按鈕統一放置於側邊欄最下方，與老師端邏輯一致 -->
+            <div class="mt-auto pt-4 px-2 border-top border-secondary border-opacity-25">
+                <button id="navLogoutBtn" onclick="handleLogout()" class="btn btn-outline-danger w-100 fw-bold shadow-sm rounded-pill">登出系統</button>
             </div>
         </div>
     </div>
