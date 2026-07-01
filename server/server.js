@@ -7,10 +7,10 @@ const bcrypt = require('bcrypt');
 // ☁️ 引入 Firebase Admin SDK
 const { initializeApp, cert } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
-const { getAuth } = require('firebase-admin/auth'); // 🚀 新增：用來驗證 Google Token
+const { getAuth } = require('firebase-admin/auth'); 
 const fs = require('fs');
 
-// 🚀 強制去根目錄讀取 Render 放入的金鑰檔案
+// 🚀 強制去根目錄讀取 Render 放入的金鑰檔案 (修復崩潰問題)
 const keyPath = path.join(process.cwd(), 'firebase-key.json');
 const serviceAccount = JSON.parse(fs.readFileSync(keyPath, 'utf8'));
 
@@ -24,7 +24,11 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const SECRET_KEY = "smart_classroom_key_2026";
 
-app.use(cors());
+// 🌐 允許跨網域請求 (CORS)
+app.use(cors({
+    origin: ['http://localhost:3000', 'https://smartclassroom-326o.onrender.com'], 
+    credentials: true
+}));
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '../public')));
 
@@ -76,22 +80,18 @@ app.post('/api/login', async (req, res) => {
     } catch (e) { res.status(500).json({ error: "伺服器連線錯誤" }); }
 });
 
-// 🚀 新增：Google 登入專用 API
 app.post('/api/login/google', async (req, res) => {
     const { idToken, role } = req.body;
     try {
-        // 1. 透過 Firebase Admin 驗證前端傳來的 Google Token
         const decodedToken = await getAuth().verifyIdToken(idToken);
         const { uid, name, email } = decodedToken;
 
-        // 2. 檢查資料庫是否已經有這個 Google 帳號
         const userRef = db.collection('Users').doc(uid);
         const userDoc = await userRef.get();
 
-        let userRole = role || 'student'; // 預設身分
+        let userRole = role || 'student'; 
 
         if (!userDoc.exists) {
-            // 自動註冊進資料庫
             await userRef.set({
                 username: email,
                 display_name: name || 'Google User',
@@ -103,7 +103,6 @@ app.post('/api/login/google', async (req, res) => {
             userRole = userDoc.data().role;
         }
 
-        // 3. 簽發系統專用的 JWT Token
         const token = jwt.sign({ id: uid, role: userRole }, SECRET_KEY, { expiresIn: '24h' });
         res.json({ token, role: userRole, display_name: userDoc.exists ? userDoc.data().display_name : (name || 'Google User'), user_id: uid, id: uid });
 
@@ -126,7 +125,6 @@ app.put('/api/users/profile', async (req, res) => {
         
         if (!userDoc.exists) return res.status(404).json({ error: "找不到使用者" });
         
-        // 🚀 防呆：如果是 Google 登入的帳號，可能沒有設定傳統密碼
         if (userDoc.data().auth_provider === 'google' && !userDoc.data().password) {
             return res.status(400).json({ error: "Google 登入帳號目前無法在此修改密碼，請透過 Google 更改。" });
         }
@@ -146,7 +144,7 @@ app.put('/api/users/profile', async (req, res) => {
 });
 
 // ==========================================
-// B 區：房間與課堂管理
+// B 區：房間、課堂與報表管理
 // ==========================================
 
 app.post('/api/rooms/create', async (req, res) => {
@@ -221,53 +219,98 @@ app.get('/api/history/rooms', async (req, res) => {
     }
 });
 
+// 📊 報表 API 1：學生個人平均分數 (給表格使用)
 app.get('/api/reports/:session_id', async (req, res) => {
     const sessionId = req.params.session_id;
-
     try {
         const logsSnap = await db.collection('Focus_Logs').where('session_id', '==', sessionId).get();
-        const userStats = {};
+        const studentStats = {};
 
         logsSnap.forEach(doc => {
             const data = doc.data();
             const uid = data.user_id;
-            
-            if (!userStats[uid]) {
-                userStats[uid] = { sum: 0, count: 0, latestTime: 0, final_status: '未知' };
+            if (!studentStats[uid]) {
+                studentStats[uid] = { sum: 0, count: 0, lastTime: 0, finalStatus: '未知' };
             }
-            
             if (data.score !== null) {
-                userStats[uid].sum += data.score;
-                userStats[uid].count += 1;
+                studentStats[uid].sum += data.score;
+                studentStats[uid].count += 1;
             }
-            
-            const timeMs = data.timestamp ? data.timestamp.toMillis() : 0;
-            if (timeMs > userStats[uid].latestTime) {
-                userStats[uid].latestTime = timeMs;
-                userStats[uid].final_status = data.status;
+            const logTime = data.timestamp ? data.timestamp.toDate().getTime() : 0;
+            if (logTime >= studentStats[uid].lastTime) {
+                studentStats[uid].lastTime = logTime;
+                studentStats[uid].finalStatus = data.status;
             }
         });
 
-        const reportArray = [];
-        for (const [uid, stats] of Object.entries(userStats)) {
+        const results = [];
+        for (const [uid, stats] of Object.entries(studentStats)) {
             const userDoc = await db.collection('Users').doc(uid).get();
-            const displayName = userDoc.exists ? userDoc.data().display_name : '未知學生';
-            
-            let avgScore = stats.count > 0 ? Math.round((stats.sum / stats.count) * 10) / 10 : 0;
-            
-            reportArray.push({
+            const displayName = userDoc.exists ? userDoc.data().display_name : '未知';
+            const avgScore = stats.count > 0 ? Math.round(stats.sum / stats.count) : 0;
+
+            results.push({
+                user_id: uid,
                 display_name: displayName,
                 avg_score: avgScore,
-                final_status: stats.final_status
+                final_status: stats.finalStatus
             });
         }
+        res.json(results);
+    } catch (e) {
+        console.error(e);
+        res.status(500).json({ error: "讀取報表失敗" });
+    }
+});
 
-        reportArray.sort((a, b) => b.avg_score - a.avg_score);
-        res.json(reportArray);
+// 📈 報表 API 2：全班時間軸走勢圖 (給 Chart.js 使用)
+app.get('/api/reports/:session_id/timeline', async (req, res) => {
+    const sessionId = req.params.session_id;
+
+    try {
+        const logsSnap = await db.collection('Focus_Logs').where('session_id', '==', sessionId).get();
+
+        const rawLogs = [];
+        logsSnap.forEach(doc => {
+            const data = doc.data();
+            if (data.score !== null && data.timestamp) {
+                rawLogs.push({
+                    score: data.score,
+                    time: data.timestamp.toDate()
+                });
+            }
+        });
+
+        rawLogs.sort((a, b) => a.time - b.time);
+
+        const timeData = new Map(); 
+
+        rawLogs.forEach(log => {
+            const hours = log.time.getHours().toString().padStart(2, '0');
+            const minutes = log.time.getMinutes().toString().padStart(2, '0');
+            const timeKey = `${hours}:${minutes}`; 
+
+            if (!timeData.has(timeKey)) {
+                timeData.set(timeKey, { sum: 0, count: 0 });
+            }
+            const stats = timeData.get(timeKey);
+            stats.sum += log.score;
+            stats.count += 1;
+        });
+
+        const labels = [];
+        const dataPoints = [];
+
+        timeData.forEach((stats, timeKey) => {
+            labels.push(timeKey);
+            dataPoints.push(Math.round((stats.sum / stats.count) * 10) / 10);
+        });
+
+        res.json({ labels, dataPoints });
 
     } catch (e) { 
         console.error(e);
-        res.status(500).json({ error: "生成報表失敗" }); 
+        res.status(500).json({ error: "生成時間軸數據失敗" }); 
     }
 });
 
@@ -352,5 +395,5 @@ async function cleanupGhostRooms() {
 cleanupGhostRooms();
 
 app.listen(PORT, '0.0.0.0', () => {
-    console.log(`☁️ 雲端核心已啟動！請在其他電腦連線至你的 IP:${PORT}`);
+    console.log(`☁️ 雲端核心已啟動！通訊埠: ${PORT}`);
 });
