@@ -179,7 +179,7 @@
                 </div>
             </div>
 
-            <div id="dashboardSection" style="display:none;" class="h-100 d-flex flex-column">
+            <div id="dashboardSection" class="h-100 d-none flex-column">
                 
                 <div class="glass-panel p-4 mb-4 d-flex justify-content-between align-items-center">
                     <div>
@@ -291,8 +291,8 @@
                         const dashboard = document.getElementById('dashboardSection');
                         lobby.classList.remove('d-flex');
                         lobby.classList.add('d-none');
-                        dashboard.style.display = '';
-                        dashboard.classList.add('d-flex');
+                        dashboard.classList.remove('d-none'); // 移除隱藏
+                        dashboard.classList.add('d-flex');    // 加入 Flex 排版
                         
                         document.getElementById('navLogoutBtn').disabled = true;
                         document.getElementById('navLogoutBtn').innerText = '開課中請先結束課程';
@@ -413,8 +413,8 @@
                 const dashboard = document.getElementById('dashboardSection');
                 lobby.classList.remove('d-flex');
                 lobby.classList.add('d-none');
-                dashboard.style.display = '';
-                dashboard.classList.add('d-flex');
+                dashboard.classList.remove('d-none'); // 移除隱藏
+                dashboard.classList.add('d-flex');    // 加入 Flex 排版
 
                 document.getElementById('navLogoutBtn').disabled = true; 
                 document.getElementById('navLogoutBtn').innerText = '請先結束課程';
