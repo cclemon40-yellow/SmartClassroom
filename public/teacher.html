@@ -9,6 +9,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     
     <style>
         /* 🌌 與學生端同步的次世代暗黑主題 */
@@ -235,6 +236,13 @@
                                 <h2 class="fw-bold text-dark" style="color: #0f172a !important;">SmartClassroom 課堂成績單</h2>
                                 <p class="text-secondary fs-5 mb-0" id="pdfSubtitle">--</p>
                                 <hr class="mt-4 mb-4">
+                            </div>
+
+                            <div class="mb-4 p-3 rounded" style="background: rgba(15, 23, 42, 0.05); border: 1px solid rgba(0,0,0,0.1);">
+                                <h5 class="text-dark tech-font fw-bold mb-3"><span class="fs-4">📈</span> 課堂專注度走勢</h5>
+                                <div style="position: relative; height: 250px; width: 100%;">
+                                    <canvas id="focusChart"></canvas>
+                                </div>
                             </div>
                             
                             <table class="table table-hover align-middle border text-center">
@@ -630,6 +638,7 @@
                         </tr>
                     `;
                 });
+                loadFocusChart(sessionId);
             } catch (error) { console.error("無法載入報表", error); }
         }
 
@@ -673,6 +682,51 @@
                 });
             }
         });
+        
+        let focusChartInstance = null; 
+
+        async function loadFocusChart(sessionId) {
+            try {
+                const res = await fetch(`https://smartclassroom-326o.onrender.com/api/reports/${sessionId}/timeline`);
+                const data = await res.json();
+
+                if (!res.ok) return console.error("無法載入走勢圖:", data.error);
+
+                const ctx = document.getElementById('focusChart').getContext('2d');
+        
+                // 如果已經有舊圖，先銷毀避免重疊閃爍
+                if (focusChartInstance) focusChartInstance.destroy();
+
+                // 繪製全新科技感折線圖
+                focusChartInstance = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: data.labels, 
+                        datasets: [{
+                            label: '全班平均專注度 (%)',
+                            data: data.dataPoints,
+                            borderColor: '#3b82f6', 
+                            backgroundColor: 'rgba(59, 130, 246, 0.2)', 
+                            borderWidth: 2,
+                            fill: true, 
+                            tension: 0.4, 
+                            pointBackgroundColor: '#10b981', 
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: false,
+                        scales: {
+                            y: { beginAtZero: true, max: 100 }
+                        }
+                    }
+                });
+            } catch (error) {
+                console.error("繪製圖表發生錯誤:", error);
+            }
+        }
+
     </script>
 </body>
 </html>
