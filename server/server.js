@@ -8,7 +8,11 @@ const bcrypt = require('bcrypt');
 const { initializeApp, cert } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { getAuth } = require('firebase-admin/auth'); // 🚀 新增：用來驗證 Google Token
-const serviceAccount = require('./firebase-key.json'); 
+const fs = require('fs');
+
+// 🚀 強制去根目錄讀取 Render 放入的金鑰檔案
+const keyPath = path.join(process.cwd(), 'firebase-key.json');
+const serviceAccount = JSON.parse(fs.readFileSync(keyPath, 'utf8'));
 
 // ☁️ 初始化 Firebase 引擎
 initializeApp({
@@ -17,7 +21,7 @@ initializeApp({
 const db = getFirestore();
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 const SECRET_KEY = "smart_classroom_key_2026";
 
 app.use(cors());

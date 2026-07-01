@@ -30,7 +30,7 @@ if (!gotTheLock) {
                 const params = url.replace('smartclass://', ''); 
                 if (params.startsWith('login')) {
                     const search = params.substring(5);
-                    mainWindow.loadURL(`http://localhost:3000/${search}`);
+                    mainWindow.loadURL(`https://smartclassroom-326o.onrender.com/${search}`);
                 }
             }
         }
@@ -71,7 +71,7 @@ function createWindow() {
         return { action: 'allow' };
     });
 
-    mainWindow.loadURL('http://localhost:3000').catch(() => {
+    mainWindow.loadURL('https://smartclassroom-326o.onrender.com').catch(() => {
         console.log("連線失敗");
     });
 }

@@ -234,7 +234,7 @@ async function startAICamera(sessionId) {
 async function forceUploadStatus(status, score) {
     if (!currentSessionId) return;
     try {
-        const res = await fetch('http://192.168.0.112:3000/api/logs', {
+        const res = await fetch('https://smartclassroom-326o.onrender.com/api/logs', {
             method: 'POST',
             mode: 'cors',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
