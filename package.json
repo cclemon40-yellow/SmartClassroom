@@ -26,6 +26,7 @@
   "build": {
     "appId": "com.david.smartclassroom",
     "productName": "SmartClassroom",
+    "npmRebuild": false,
     "directories": {
       "output": "dist"
     },
