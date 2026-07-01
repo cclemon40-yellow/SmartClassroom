@@ -1,29 +1,30 @@
 {
   "name": "smartclassroom",
-  "version": "1.0.0",
+  "version": "2.1.0",
   "description": "智慧線上教室 - 專注度追蹤桌面系統",
   "main": "main.js",
   "scripts": {
-    "start": "node server/server.js",
+    "start": "node server.js",
     "electron": "electron .",
-    "build": "electron-builder --win",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "electron-builder --win --x64"
   },
   "keywords": [],
-  "author": "蘇文杰",
+  "author": "David",
   "license": "ISC",
-  "type": "commonjs",
   "devDependencies": {
+    "electron": "^41.9.0",
+    "electron-builder": "^26.15.3"
+  },
+  "dependencies": {
     "bcrypt": "^6.0.0",
     "cors": "^2.8.6",
-    "electron": "^41.9.0",
-    "electron-builder": "^26.15.3",
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",
+    "firebase-admin": "^14.1.0",
     "sqlite3": "^6.0.1"
   },
   "build": {
-    "appId": "com.smartclassroom.app",
+    "appId": "com.david.smartclassroom",
     "productName": "SmartClassroom",
     "directories": {
       "output": "dist"
@@ -31,13 +32,17 @@
     "win": {
       "target": "nsis"
     },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "SmartClass 戰情中心"
+    },
     "files": [
       "public/**/*",
       "main.js",
-      "package.json"
+      "package.json",
+      "!node_modules/**/*"
     ]
-  },
-  "dependencies": {
-    "firebase-admin": "^14.1.0"
   }
 }
