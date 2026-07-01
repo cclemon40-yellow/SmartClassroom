@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>SmartClass - Google 安全驗證</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body { background: radial-gradient(circle at center, #1a1e29, #0d1017); color: #fff; font-family: 'Inter', sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; }
+        .auth-card { background: rgba(20, 25, 35, 0.8); border: 1px solid rgba(255, 255, 255, 0.1); border-top: 4px solid #3b82f6; border-radius: 20px; padding: 40px; text-align: center; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); max-width: 400px; width: 90%; }
+        .google-btn { background: #ffffff; color: #000000; border: none; border-radius: 8px; padding: 12px 24px; font-size: 16px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; margin-top: 20px; transition: 0.2s; }
+        .google-btn:hover { background: #f1f5f9; transform: translateY(-2px); }
+        .google-btn:disabled { background: #cbd5e1; cursor: not-allowed; transform: none; }
+        
+        /* 🚀 新增：動作選擇按鈕的樣式 */
+        .action-btn { border-radius: 8px; padding: 14px 24px; font-size: 16px; font-weight: 600; cursor: pointer; width: 100%; transition: 0.2s; border: none; }
+        .btn-app { background: linear-gradient(135deg, #3b82f6, #2563eb); color: white; box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4); }
+        .btn-app:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(59, 130, 246, 0.6); }
+        .btn-web { background: rgba(255, 255, 255, 0.1); color: white; border: 1px solid rgba(255, 255, 255, 0.2); }
+        .btn-web:hover { background: rgba(255, 255, 255, 0.2); transform: translateY(-2px); }
+        
+        #statusText { margin-top: 20px; font-size: 14px; color: #94a3b8; line-height: 1.6; }
+    </style>
+</head>
+<body>
+    
+    <div class="auth-card">
+        <h2 style="margin-top: 0;">安全驗證</h2>
+        <p style="color: #94a3b8; font-size: 14px;" id="subTitle">為了確保帳號安全，請點擊下方按鈕授權 SmartClass 登入。</p>
+        
+        <button id="loginBtn" class="google-btn">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
+                <path d="M15.545 6.558a9.42 9.42 0 0 1 .139 1.626c0 2.434-.87 4.492-2.384 5.885h.002C11.978 15.292 10.158 16 8 16A8 8 0 1 1 8 0a7.689 7.689 0 0 1 5.352 2.082l-2.284 2.284A4.347 4.347 0 0 0 8 3.166c-2.087 0-3.86 1.408-4.492 3.304a4.792 4.792 0 0 0 0 3.063h.003c.635 1.893 2.405 3.301 4.492 3.301 1.078 0 2.004-.276 2.722-.764h-.003a3.702 3.702 0 0 0 1.599-2.431H8v-3.08h7.545z"/>
+            </svg>
+            使用 Google 帳號登入
+        </button>
+
+        <div id="actionContainer" style="display: none; flex-direction: column; gap: 12px; margin-top: 20px;">
+            <button id="openAppBtn" class="action-btn btn-app">💻 開啟 SmartClass 桌面版</button>
+            <button id="stayWebBtn" class="action-btn btn-web">🌐 繼續留在網頁版</button>
+        </div>
+        
+        <div id="statusText"></div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getAuth, signInWithPopup, GoogleAuthProvider } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyDKmoW-r2oSVo6GAZ3lgW9AqmP2M2dMlf0",
+            authDomain: "smartclassroom-9fdbc.firebaseapp.com",
+            projectId: "smartclassroom-9fdbc",
+            storageBucket: "smartclassroom-9fdbc.firebasestorage.app",
+            messagingSenderId: "603706487103",
+            appId: "1:603706487103:web:3bae0b6b00ac505a57e38a"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const provider = new GoogleAuthProvider();
+
+        document.getElementById('loginBtn').addEventListener('click', async () => {
+            const btn = document.getElementById('loginBtn');
+            const statusEl = document.getElementById('statusText');
+            
+            btn.disabled = true;
+            btn.innerHTML = "登入處理中...";
+            statusEl.style.color = '#3b82f6';
+            statusEl.innerText = "請在彈出的視窗中選擇您的帳號...";
+
+            try {
+                const result = await signInWithPopup(auth, provider);
+                const idToken = await result.user.getIdToken();
+                
+                const urlParams = new URLSearchParams(window.location.search);
+                const role = urlParams.get('role') || 'student';
+
+                statusEl.innerText = "驗證成功，正在同步至 SmartClass...";
+
+                const res = await fetch('http://localhost:3000/api/login/google', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ idToken, role })
+                });
+                
+                const data = await res.json();
+                
+                if (res.ok) {
+                    // 登入成功後，隱藏舊按鈕，顯示兩個新選擇
+                    btn.style.display = 'none';
+                    document.getElementById('subTitle').style.display = 'none';
+                    document.getElementById('actionContainer').style.display = 'flex';
+                    
+                    statusEl.style.color = '#10b981';
+                    statusEl.innerHTML = "✅ 驗證完成！請選擇接下來的操作：";
+
+                    // 🎯 選擇一：開啟桌面版
+                    document.getElementById('openAppBtn').addEventListener('click', () => {
+                        statusEl.style.color = '#3b82f6';
+                        statusEl.innerHTML = "正在嘗試喚醒桌面版...<br><small>若無反應，請在上方點擊「允許」或確認軟體已開啟。</small>";
+                        const deepLink = `smartclass://login?token=${data.token}&role=${data.role}&id=${data.id}&name=${encodeURIComponent(data.display_name)}`;
+                        window.location.href = deepLink;
+                    });
+
+                    // 🎯 選擇二：留在網頁版
+                    document.getElementById('stayWebBtn').addEventListener('click', () => {
+                        statusEl.style.color = '#10b981';
+                        statusEl.innerHTML = "正在進入網頁版系統...";
+                        
+                        localStorage.setItem('token', data.token);
+                        localStorage.setItem('role', data.role);
+                        localStorage.setItem('id', data.id);
+                        localStorage.setItem('display_name', data.display_name);
+
+                        setTimeout(() => {
+                            window.location.assign(data.role + '.html');
+                        }, 500);
+                    });
+
+                } else {
+                    statusEl.style.color = '#ef4444';
+                    statusEl.innerText = "系統驗證失敗：" + data.error;
+                    btn.disabled = false;
+                    btn.innerHTML = "重新登入";
+                }
+            } catch (error) {
+                console.error("登入中斷:", error);
+                statusEl.style.color = '#ef4444';
+                statusEl.innerText = "登入已取消或發生錯誤。";
+                btn.disabled = false;
+                btn.innerHTML = "重新登入";
+            }
+        });
+    </script>
+</body>
+</html>

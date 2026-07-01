@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self' https://cdn.jsdelivr.net; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; connect-src 'self' http://192.168.0.112:3000 https://cdn.jsdelivr.net; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' https://fonts.gstatic.com;">
+    <title>SmartClassroom - 學生 AI 運算端</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <style>
+        /* 🌌 全局次世代暗黑主題 */
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at center, #1a1e29, #0d1017);
+            color: #e2e8f0;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* 💎 共用毛玻璃特效 */
+        .glass-panel {
+            background: rgba(20, 25, 35, 0.6);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+        }
+
+        /* 🚀 頂部懸浮工具列 (取代 Navbar) */
+        .floating-header {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        /* 系統提示框層級提升 */
+        #sysMsg {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 9999;
+            width: 80%;
+            max-width: 400px;
+            border-radius: 12px;
+        }
+
+        /* 👁️ AI 視覺追蹤艙 (HUD) */
+        .video-hud-wrapper {
+            position: relative;
+            padding: 4px;
+            background: linear-gradient(135deg, rgba(59,130,246,0.5) 0%, rgba(0,0,0,0) 50%, rgba(16,185,129,0.5) 100%);
+            border-radius: 24px;
+            display: inline-block;
+            box-shadow: 0 0 30px rgba(59, 130, 246, 0.15);
+        }
+
+        #video-container {
+            position: relative;
+            width: 640px;
+            height: 480px;
+            background-color: #000;
+            border-radius: 20px;
+            overflow: hidden;
+            border: 2px solid rgba(255, 255, 255, 0.05);
+        }
+
+        #output_canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            /* 水平翻轉，讓鏡頭像照鏡子一樣自然 */
+            transform: scaleX(-1); 
+        }
+
+        /* 🚨 異常狀態覆蓋層 (掃描線特效) */
+        #absentOverlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(220, 38, 38, 0.85);
+            background-image: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.3) 2px, rgba(0,0,0,0.3) 4px);
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(4px);
+            animation: pulse-red 2s infinite;
+        }
+
+        @keyframes pulse-red {
+            0% { box-shadow: inset 0 0 0 rgba(220, 38, 38, 0.4); }
+            50% { box-shadow: inset 0 0 50px rgba(220, 38, 38, 0.8); }
+            100% { box-shadow: inset 0 0 0 rgba(220, 38, 38, 0.4); }
+        }
+
+        /* 科技感字體應用 */
+        .tech-font {
+            font-family: 'Share Tech Mono', monospace;
+            letter-spacing: 2px;
+        }
+
+        /* 側邊欄客製化 */
+        .offcanvas { width: 340px !important; border-right: 1px solid rgba(255,255,255,0.05); }
+    </style>
+</head>
+
+<body class="bg-dark text-white">
+
+    <div id="sysMsg" class="alert d-none text-center p-3 mb-3 fw-bold shadow-lg glass-panel text-white border-0" style="border-top: 4px solid #3b82f6 !important;"></div>
+
+    <header class="floating-header p-3">
+        <div class="d-flex align-items-center">
+            <button class="btn btn-dark bg-opacity-50 border-secondary rounded-circle me-3 shadow-sm hover-bg-primary" type="button" data-bs-toggle="offcanvas" data-bs-target="#studentSidebar" style="width: 45px; height: 45px;">
+                ⚙️
+            </button>
+            <h4 class="mb-0 fw-bold tracking-wide">Smart<span class="text-primary">Class</span> <span class="badge bg-primary bg-opacity-25 text-primary border border-primary rounded-pill ms-2 fs-6">AI Edge Client</span></h4>
+        </div>
+        <!-- 🚀 已將登出按鈕從這裡移除，移至側邊欄底部 -->
+    </header>
+
+    <div class="offcanvas offcanvas-start glass-panel text-white border-0" tabindex="-1" id="studentSidebar">
+        <div class="offcanvas-header border-bottom border-secondary border-opacity-25 mt-3">
+            <h5 class="offcanvas-title fw-bold">系統設定</h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas"></button>
+        </div>
+
+        <div class="offcanvas-body d-flex flex-column">
+            <div class="text-center mb-5 mt-3">
+                <div class="bg-primary bg-opacity-25 rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 80px; height: 80px; border: 2px solid #3b82f6;">
+                    <span class="fs-1">🧑‍🎓</span>
+                </div>
+                <h4 id="sidebarName" class="fw-bold mb-1">載入中...</h4>
+                <span class="badge bg-info bg-opacity-25 text-info border border-info rounded-pill">學生端</span>
+            </div>
+
+            <div class="mb-3 px-2">
+                <label class="form-label small text-secondary">修改顯示名稱</label>
+                <input type="text" id="newNameInput" class="form-control bg-dark text-white border-secondary mb-3" placeholder="輸入新名稱">
+
+                <label class="form-label small text-secondary">修改密碼</label>
+                <input type="password" id="newPasswordInput" class="form-control bg-dark text-white border-secondary mb-4" placeholder="若不修改請留空">
+
+                <div class="p-3 bg-warning bg-opacity-10 border border-warning border-opacity-25 rounded mb-4">
+                    <label class="form-label small text-warning fw-bold">⚠️ 驗證身分 (必填)</label>
+                    <input type="password" id="currentPasswordInput" class="form-control bg-dark text-white border-warning" placeholder="請輸入目前密碼">
+                </div>
+
+                <button onclick="updateProfile()" class="btn btn-primary w-100 fw-bold shadow">確認修改</button>
+            </div>
+            
+            <!-- 🚀 新增：登出按鈕統一放置於側邊欄最下方，與老師端邏輯一致 -->
+            <div class="mt-auto pt-4 px-2 border-top border-secondary border-opacity-25">
+                <button id="navLogoutBtn" onclick="handleLogout()" class="btn btn-outline-danger w-100 fw-bold shadow-sm rounded-pill">登出系統</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="container-fluid flex-grow-1 d-flex align-items-center justify-content-center pt-5">
+        
+        <div id="lobbySection" class="glass-panel p-5 text-center shadow-lg" style="max-width: 550px; width: 100%; border-top: 4px solid #10b981;">
+            <h2 class="fw-bold mb-3 text-white">加入課堂</h2>
+            <p class="text-secondary mb-5">請輸入教師提供的課堂連線代碼。</p>
+            
+            <div class="position-relative mb-4">
+                <input type="text" id="roomCodeInput" class="form-control form-control-lg bg-dark text-white border-secondary text-center tech-font fs-3 py-3" placeholder="------" maxlength="6" style="letter-spacing: 8px;">
+            </div>
+            
+            <button onclick="joinClass()" class="btn btn-success btn-lg w-100 fw-bold shadow" style="background: linear-gradient(135deg, #10b981, #059669); border: none;">連線並啟動鏡頭 🚀</button>
+        </div>
+
+        <div id="classSection" class="d-none w-100 text-center">
+            
+            <div class="d-flex justify-content-between align-items-end mx-auto mb-4" style="max-width: 650px;">
+                <div class="text-start">
+                    <h3 class="text-info fw-bold mb-2 tech-font" id="currentClassName">載入中...</h3>
+                    <div id="statusBadge" class="badge bg-primary bg-opacity-25 text-primary border border-primary px-3 py-2 rounded-pill shadow-sm fs-6">
+                        <span class="spinner-grow spinner-grow-sm me-2" role="status" aria-hidden="true"></span>初始化攝影機...
+                    </div>
+                </div>
+                <div class="text-end">
+                    <div id="cooldownTimer" class="badge bg-dark border border-secondary text-warning px-3 py-2 tech-font fs-6 shadow-sm"></div>
+                </div>
+            </div>
+
+            <div class="video-hud-wrapper">
+                <div id="video-container">
+                    
+                    <!-- 🚀 新增：網格顯示/隱藏切換按鈕 -->
+                    <button id="toggleMeshBtn" class="btn btn-sm btn-dark position-absolute top-0 end-0 m-3 rounded-pill glass-panel text-white shadow-sm border-secondary" onclick="toggleMesh()" style="z-index: 20; opacity: 0.8; transition: 0.3s;">
+                        👁️ 隱藏網格
+                    </button>
+
+                    <div id="absentOverlay" style="display:none;">
+                        <span class="fs-1 mb-2">⚠️</span>
+                        <h2 class="text-white fw-bold tracking-wide">偵測不到人臉</h2>
+                        <p class="text-white-50 tech-font mt-2">SYSTEM: NO_FACE_DETECTED</p>
+                    </div>
+                    <video id="input_video" width="640" height="480" autoplay playsinline style="display:none;"></video>
+                    <canvas id="output_canvas" width="640" height="480"></canvas>
+                </div>
+            </div>
+
+            <div class="mt-5 d-flex justify-content-center gap-4">
+                <button id="breakBtn" class="btn btn-outline-warning rounded-pill px-5 py-2 fw-bold shadow-sm" onclick="handleBreak()">☕ 申請暫離</button>
+                <button id="returnBtn" class="btn btn-success rounded-pill px-5 py-2 fw-bold shadow-sm d-none" onclick="returnFromBreak()" style="box-shadow: 0 0 15px rgba(16, 185, 129, 0.4) !important;">🏃‍♂️ 恢復偵測</button>
+                <button class="btn btn-danger rounded-pill px-5 py-2 fw-bold shadow-sm" onclick="leaveClass()">🚪 結束並離開</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+
+    <script src="app.js"></script>
+
+    <script>
+        let mySessionId = null;
+
+        window.onload = () => {
+            if (localStorage.getItem('role') !== 'student') {
+                window.location.assign('index.html');
+                return;
+            }
+            document.getElementById('sidebarName').innerText = localStorage.getItem('display_name');
+        };
+
+        function showMessage(msg, isSuccess) {
+            const msgBox = document.getElementById('sysMsg');
+            msgBox.className = `alert text-center p-3 mb-3 fw-bold shadow-lg glass-panel text-white border-0 ${isSuccess ? 'border-success' : 'border-danger'}`;
+            msgBox.style.borderTop = `4px solid ${isSuccess ? '#10b981' : '#ef4444'} !important`;
+            msgBox.innerText = msg;
+            msgBox.classList.remove('d-none');
+            setTimeout(() => { msgBox.classList.add('d-none'); }, 3000);
+        }
+
+        async function updateProfile() {
+            const newName = document.getElementById('newNameInput').value;
+            const newPassword = document.getElementById('newPasswordInput').value;
+            const currentPassword = document.getElementById('currentPasswordInput').value;
+
+            if (!currentPassword) { showMessage("⚠️ 請輸入目前的密碼來確認您的身分！", false); return; }
+            if (!newName && !newPassword) { showMessage("💡 您沒有填寫新名稱或新密碼喔！", false); return; }
+
+            try {
+                const userId = localStorage.getItem('id');
+                const payload = { id: userId, current_password: currentPassword };
+                if (newName) payload.display_name = newName;
+                if (newPassword) payload.new_password = newPassword;
+
+                const res = await fetch('http://192.168.0.112:3000/api/users/profile', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await res.json();
+                if (res.ok) {
+                    showMessage("✅ 個人資料修改成功！", true);
+                    if (newName) {
+                        localStorage.setItem('display_name', newName);
+                        document.getElementById('sidebarName').innerText = newName;
+                    }
+                    
+                    document.getElementById('newNameInput').value = '';
+                    document.getElementById('newPasswordInput').value = '';
+                    document.getElementById('currentPasswordInput').value = '';
+
+                    const offcanvasEl = document.getElementById('studentSidebar');
+                    const offcanvas = bootstrap.Offcanvas.getInstance(offcanvasEl);
+                    if(offcanvas) offcanvas.hide();
+
+                    if (newPassword) {
+                        showMessage("🔐 密碼已更改，系統將在 2 秒後強制登出！", true);
+                        setTimeout(forceLogout, 2000);
+                    }
+                } else { showMessage(`❌ 修改失敗：${data.error || data.message}`, false); }
+            } catch (err) { showMessage("伺服器連線失敗！", false); }
+        }
+
+        async function joinClass() {
+            const code = document.getElementById('roomCodeInput').value.toUpperCase();
+            if (!code) { showMessage("請輸入 6 碼代碼！", false); return; }
+            
+            try {
+                const res = await fetch('http://192.168.0.112:3000/api/rooms/join', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+                    body: JSON.stringify({ room_code: code })
+                });
+                const data = await res.json();
+                
+                if (res.ok) {
+                    mySessionId = data.session_id;
+                    currentSessionId = data.session_id; 
+
+                    document.getElementById('currentClassName').innerText = data.class_name;
+                    
+                    const lobby = document.getElementById('lobbySection');
+                    const classSec = document.getElementById('classSection');
+                    lobby.classList.add('d-none');
+                    classSec.classList.remove('d-none');
+                    document.getElementById('navLogoutBtn').classList.add('d-none');
+
+                    // 🚀 確保只有這裡啟動相機，不再搶跑！
+                    if (typeof startAICamera === 'function') startAICamera(data.session_id);
+                } else { showMessage(data.error, false); }
+            } catch (err) { showMessage("連線失敗！", false); }
+        }
+
+        async function leaveClass() {
+            if (confirm("確定要離開教室嗎？這將被記錄為「早退」。")) {
+                await sendLeftStatus();
+                mySessionId = null;
+                location.reload();
+            }
+        }
+
+        function forceLogout() {
+            localStorage.clear();
+            window.location.assign('index.html');
+        }
+
+        async function handleLogout() {
+            if (mySessionId) {
+                if (!confirm("上課中登出將標記為「早退」，確定嗎？")) return;
+                await sendLeftStatus();
+            } else {
+                if (!confirm("確定要登出嗎？")) return;
+            }
+            forceLogout();
+        }
+
+        async function sendLeftStatus() {
+            if (!mySessionId) return;
+            // 如果要離開了，確保關掉迴圈
+            if (typeof syncInterval !== 'undefined' && syncInterval) clearInterval(syncInterval);
+            
+            await fetch('http://192.168.0.112:3000/api/logs', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+                body: JSON.stringify({
+                    session_id: mySessionId,
+                    user_id: localStorage.getItem('id'),
+                    score: null,
+                    status: 'Left'
+                })
+            });
+        }
+
+        window.addEventListener('beforeunload', (e) => {
+            if (mySessionId) {
+                const payload = JSON.stringify({ session_id: mySessionId, user_id: localStorage.getItem('id'), score: null, status: 'Left' });
+                fetch('http://192.168.0.112:3000/api/logs', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+                    body: payload,
+                    keepalive: true
+                }).catch(() => { });
+            }
+        });
+    </script>
+</body>
+</html>

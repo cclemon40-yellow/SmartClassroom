@@ -1,19 +1,43 @@
 {
   "name": "smartclassroom",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "智慧線上教室 - 專注度追蹤桌面系統",
+  "main": "main.js",
   "scripts": {
+    "start": "node server/server.js",
+    "electron": "electron .",
+    "build": "electron-builder --win",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
-  "author": "",
+  "author": "蘇文杰",
   "license": "ISC",
   "type": "commonjs",
-  "dependencies": {
+  "devDependencies": {
+    "bcrypt": "^6.0.0",
     "cors": "^2.8.6",
+    "electron": "^41.9.0",
+    "electron-builder": "^26.15.3",
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",
     "sqlite3": "^6.0.1"
+  },
+  "build": {
+    "appId": "com.smartclassroom.app",
+    "productName": "SmartClassroom",
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "files": [
+      "public/**/*",
+      "main.js",
+      "package.json"
+    ]
+  },
+  "dependencies": {
+    "firebase-admin": "^14.1.0"
   }
 }

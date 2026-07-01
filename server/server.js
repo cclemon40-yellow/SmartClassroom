@@ -1,38 +1,352 @@
-const sqlite3 = require('sqlite3').verbose();
+const express = require('express');
+const cors = require('cors');
 const path = require('path');
-const db = new sqlite3.Database(path.join(__dirname, 'database.sqlite'));
+const jwt = require('jsonwebtoken');
+const bcrypt = require('bcrypt');
 
-db.serialize(() => {
-    db.run("PRAGMA foreign_keys = ON");
-    // 建立 Users 表
-    db.run(`CREATE TABLE IF NOT EXISTS Users (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        username TEXT UNIQUE NOT NULL,
-        password TEXT NOT NULL,
-        display_name TEXT NOT NULL,
-        role TEXT NOT NULL,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    )`);
-    // 建立 Rooms 表
-    db.run(`CREATE TABLE IF NOT EXISTS Rooms (
-        session_id INTEGER PRIMARY KEY AUTOINCREMENT,
-        room_code TEXT UNIQUE,
-        class_name TEXT NOT NULL,
-        teacher_id INTEGER NOT NULL,
-        status TEXT DEFAULT 'active',
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (teacher_id) REFERENCES Users(id)
-    )`);
-    // 建立 Focus_Logs 表
-    db.run(`CREATE TABLE IF NOT EXISTS Focus_Logs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        session_id INTEGER NOT NULL,
-        user_id INTEGER NOT NULL,
-        score INTEGER,
-        status TEXT NOT NULL,
-        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (session_id) REFERENCES Rooms(session_id),
-        FOREIGN KEY (user_id) REFERENCES Users(id)
-    )`);
-    console.log("✅ [Task 1 Success] 資料庫與三張核心資料表已建置完成！");
+// ☁️ 引入 Firebase Admin SDK
+const { initializeApp, cert } = require('firebase-admin/app');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+const { getAuth } = require('firebase-admin/auth'); // 🚀 新增：用來驗證 Google Token
+const serviceAccount = require('./firebase-key.json'); 
+
+// ☁️ 初始化 Firebase 引擎
+initializeApp({
+    credential: cert(serviceAccount)
+});
+const db = getFirestore();
+
+const app = express();
+const PORT = 3000;
+const SECRET_KEY = "smart_classroom_key_2026";
+
+app.use(cors());
+app.use(express.json());
+app.use(express.static(path.join(__dirname, '../public')));
+
+function generateRoomCode() {
+    return Math.random().toString(36).substring(2, 8).toUpperCase();
+}
+
+// ==========================================
+// A 區：帳號與安全管理
+// ==========================================
+
+app.post('/api/register', async (req, res) => {
+    const { username, password, display_name, role } = req.body;
+    try {
+        const usersRef = db.collection('Users');
+        const snapshot = await usersRef.where('username', '==', username).get();
+        if (!snapshot.empty) return res.status(400).json({ error: "帳號已被使用！" });
+
+        const hashedPassword = await bcrypt.hash(password, 10);
+        await usersRef.add({ 
+            username, 
+            password: hashedPassword, 
+            display_name, 
+            role,
+            created_at: FieldValue.serverTimestamp() 
+        });
+        res.json({ message: "註冊成功！" });
+    } catch (e) { 
+        console.error(e);
+        res.status(500).json({ error: "伺服器錯誤" }); 
+    }
+});
+
+app.post('/api/login', async (req, res) => {
+    const { username, password } = req.body;
+    try {
+        const snapshot = await db.collection('Users').where('username', '==', username).get();
+        if (snapshot.empty) return res.status(401).json({ error: "帳號不存在" });
+
+        const userDoc = snapshot.docs[0];
+        const user = userDoc.data();
+        const userId = userDoc.id; 
+
+        const isMatch = await bcrypt.compare(password, user.password);
+        if (!isMatch) return res.status(401).json({ error: "密碼錯誤" });
+
+        const token = jwt.sign({ id: userId, role: user.role }, SECRET_KEY, { expiresIn: '24h' });
+        res.json({ token, role: user.role, display_name: user.display_name, user_id: userId, id: userId });
+    } catch (e) { res.status(500).json({ error: "伺服器連線錯誤" }); }
+});
+
+// 🚀 新增：Google 登入專用 API
+app.post('/api/login/google', async (req, res) => {
+    const { idToken, role } = req.body;
+    try {
+        // 1. 透過 Firebase Admin 驗證前端傳來的 Google Token
+        const decodedToken = await getAuth().verifyIdToken(idToken);
+        const { uid, name, email } = decodedToken;
+
+        // 2. 檢查資料庫是否已經有這個 Google 帳號
+        const userRef = db.collection('Users').doc(uid);
+        const userDoc = await userRef.get();
+
+        let userRole = role || 'student'; // 預設身分
+
+        if (!userDoc.exists) {
+            // 自動註冊進資料庫
+            await userRef.set({
+                username: email,
+                display_name: name || 'Google User',
+                role: userRole,
+                created_at: FieldValue.serverTimestamp(),
+                auth_provider: 'google'
+            });
+        } else {
+            userRole = userDoc.data().role;
+        }
+
+        // 3. 簽發系統專用的 JWT Token
+        const token = jwt.sign({ id: uid, role: userRole }, SECRET_KEY, { expiresIn: '24h' });
+        res.json({ token, role: userRole, display_name: userDoc.exists ? userDoc.data().display_name : (name || 'Google User'), user_id: uid, id: uid });
+
+    } catch (e) {
+        console.error("Google 登入驗證失敗:", e);
+        res.status(401).json({ error: "Google 驗證失敗" });
+    }
+});
+
+app.put('/api/users/profile', async (req, res) => {
+    const { id, userId, display_name, new_password, current_password } = req.body;
+    const targetId = id || userId;
+
+    if (!targetId) return res.status(400).json({ error: "缺少使用者 ID" });
+    if (!current_password) return res.status(400).json({ error: "必須輸入目前密碼以驗證身分" });
+
+    try {
+        const userRef = db.collection('Users').doc(targetId);
+        const userDoc = await userRef.get();
+        
+        if (!userDoc.exists) return res.status(404).json({ error: "找不到使用者" });
+        
+        // 🚀 防呆：如果是 Google 登入的帳號，可能沒有設定傳統密碼
+        if (userDoc.data().auth_provider === 'google' && !userDoc.data().password) {
+            return res.status(400).json({ error: "Google 登入帳號目前無法在此修改密碼，請透過 Google 更改。" });
+        }
+        
+        const isMatch = await bcrypt.compare(current_password, userDoc.data().password);
+        if (!isMatch) return res.status(401).json({ error: "目前密碼輸入錯誤，驗證失敗" });
+        
+        let updates = {};
+        if (display_name) updates.display_name = display_name;
+        if (new_password) updates.password = await bcrypt.hash(new_password, 10);
+
+        if (Object.keys(updates).length === 0) return res.status(400).json({ error: "沒有提供要修改的內容" });
+
+        await userRef.update(updates);
+        res.json({ message: "資料修改成功！請記住您的新密碼。" });
+    } catch (e) { res.status(500).json({ error: "資料庫寫入失敗" }); }
+});
+
+// ==========================================
+// B 區：房間與課堂管理
+// ==========================================
+
+app.post('/api/rooms/create', async (req, res) => {
+    const { teacher_id, class_name } = req.body;
+    const roomCode = generateRoomCode();
+    try {
+        const roomRef = await db.collection('Rooms').add({
+            room_code: roomCode,
+            class_name,
+            teacher_id,
+            status: 'active',
+            created_at: FieldValue.serverTimestamp()
+        });
+        res.json({ session_id: roomRef.id, room_code: roomCode, class_name });
+    } catch (e) { res.status(500).json({ error: "開課失敗" }); }
+});
+
+app.post('/api/rooms/join', async (req, res) => {
+    const { room_code } = req.body;
+    try {
+        const snapshot = await db.collection('Rooms')
+            .where('room_code', '==', room_code)
+            .where('status', '==', 'active').get();
+            
+        if (snapshot.empty) return res.status(404).json({ error: "代碼無效或課程已結束" });
+        
+        const roomDoc = snapshot.docs[0];
+        res.json({ session_id: roomDoc.id, class_name: roomDoc.data().class_name });
+    } catch (e) { res.status(500).json({ error: "伺服器錯誤" }); }
+});
+
+app.post('/api/rooms/end', async (req, res) => {
+    const { session_id } = req.body;
+    try {
+        await db.collection('Rooms').doc(session_id).update({
+            status: 'ended',
+            room_code: null
+        });
+        res.json({ message: "課程已結束，代碼已回收" });
+    } catch (e) { res.status(500).json({ error: "結課失敗" }); }
+});
+
+app.post('/api/rooms/toggle_pause', async (req, res) => {
+    const { session_id, status } = req.body;
+    try {
+        await db.collection('Rooms').doc(session_id).update({ status });
+        res.json({ message: "狀態已更新" });
+    } catch (e) { res.status(500).json({ error: "狀態切換失敗" }); }
+});
+
+app.get('/api/history/rooms', async (req, res) => {
+    const teacherId = req.headers['x-teacher-id']; 
+    if (!teacherId) return res.status(400).json({ error: "缺少教師 ID" });
+
+    try {
+        const snapshot = await db.collection('Rooms')
+            .where('teacher_id', '==', teacherId)
+            .orderBy('created_at', 'desc').get();
+            
+        const rooms = snapshot.docs.map(doc => {
+            const data = doc.data();
+            return {
+                session_id: doc.id,
+                ...data,
+                created_at: data.created_at ? data.created_at.toDate().toISOString() : new Date().toISOString()
+            };
+        });
+        res.json(rooms);
+    } catch (e) { 
+        console.error(e);
+        res.status(500).json({ error: "讀取歷史課程失敗" }); 
+    }
+});
+
+app.get('/api/reports/:session_id', async (req, res) => {
+    const sessionId = req.params.session_id;
+
+    try {
+        const logsSnap = await db.collection('Focus_Logs').where('session_id', '==', sessionId).get();
+        const userStats = {};
+
+        logsSnap.forEach(doc => {
+            const data = doc.data();
+            const uid = data.user_id;
+            
+            if (!userStats[uid]) {
+                userStats[uid] = { sum: 0, count: 0, latestTime: 0, final_status: '未知' };
+            }
+            
+            if (data.score !== null) {
+                userStats[uid].sum += data.score;
+                userStats[uid].count += 1;
+            }
+            
+            const timeMs = data.timestamp ? data.timestamp.toMillis() : 0;
+            if (timeMs > userStats[uid].latestTime) {
+                userStats[uid].latestTime = timeMs;
+                userStats[uid].final_status = data.status;
+            }
+        });
+
+        const reportArray = [];
+        for (const [uid, stats] of Object.entries(userStats)) {
+            const userDoc = await db.collection('Users').doc(uid).get();
+            const displayName = userDoc.exists ? userDoc.data().display_name : '未知學生';
+            
+            let avgScore = stats.count > 0 ? Math.round((stats.sum / stats.count) * 10) / 10 : 0;
+            
+            reportArray.push({
+                display_name: displayName,
+                avg_score: avgScore,
+                final_status: stats.final_status
+            });
+        }
+
+        reportArray.sort((a, b) => b.avg_score - a.avg_score);
+        res.json(reportArray);
+
+    } catch (e) { 
+        console.error(e);
+        res.status(500).json({ error: "生成報表失敗" }); 
+    }
+});
+
+// ==========================================
+// C 區：數據傳輸與戰情室
+// ==========================================
+
+app.post('/api/logs', async (req, res) => {
+    const { session_id, user_id, score, status } = req.body;
+    try {
+        const roomDoc = await db.collection('Rooms').doc(session_id).get();
+        if (!roomDoc.exists) return res.status(404).json({ error: "找不到房間" });
+        
+        const roomData = roomDoc.data();
+        if (roomData.status === 'ended') return res.status(403).json({ error: "ROOM_CLOSED" });
+
+        const serverTime = FieldValue.serverTimestamp();
+        
+        await db.collection('Focus_Logs').add({
+            session_id, user_id, score, status, timestamp: serverTime
+        });
+
+        await db.collection('Rooms').doc(session_id).collection('Latest_Status').doc(user_id).set({
+            score, status, timestamp: serverTime, user_id
+        });
+
+        res.json({ message: "更新成功", room_status: roomData.status });
+    } catch (e) { res.status(500).json({ error: "紀錄失敗" }); }
+});
+
+app.get('/api/logs/:session_id', async (req, res) => {
+    const sessionId = req.params.session_id;
+    try {
+        const snapshot = await db.collection('Rooms').doc(sessionId).collection('Latest_Status').get();
+        
+        const results = await Promise.all(snapshot.docs.map(async (doc) => {
+            const data = doc.data();
+            
+            const userDoc = await db.collection('Users').doc(data.user_id).get();
+            const displayName = userDoc.exists ? userDoc.data().display_name : '未知';
+
+            const logTime = data.timestamp ? data.timestamp.toDate().getTime() : Date.now();
+            const diffSeconds = Math.floor((Date.now() - logTime) / 1000);
+
+            let currentStatus = data.status;
+            let currentScore = data.score;
+
+            if (diffSeconds > 15 && currentStatus !== 'Left' && currentStatus !== 'On_Break') {
+                currentStatus = 'Offline';
+                currentScore = null;
+            }
+
+            return {
+                display_name: displayName,
+                score: currentScore,
+                status: currentStatus,
+                timestamp: data.timestamp ? data.timestamp.toDate().toISOString() : new Date().toISOString(),
+                diff_seconds: diffSeconds
+            };
+        }));
+
+        res.json(results);
+    } catch (e) { 
+        console.error(e);
+        res.status(500).json({ error: "讀取失敗" }); 
+    }
+});
+
+async function cleanupGhostRooms() {
+    try {
+        const snapshot = await db.collection('Rooms').where('status', '==', 'active').get();
+        const batch = db.batch();
+        snapshot.docs.forEach(doc => {
+            batch.update(doc.ref, { status: 'ended', room_code: null });
+        });
+        await batch.commit();
+        if(!snapshot.empty) console.log(`🧹 系統重啟：已清理 ${snapshot.size} 間幽靈教室`);
+    } catch (e) {
+        console.error("清理幽靈教室失敗", e);
+    }
+}
+cleanupGhostRooms();
+
+app.listen(PORT, '0.0.0.0', () => {
+    console.log(`☁️ 雲端核心已啟動！請在其他電腦連線至你的 IP:${PORT}`);
 });
