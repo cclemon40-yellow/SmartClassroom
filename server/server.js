@@ -17,7 +17,7 @@ initializeApp({
 const db = getFirestore();
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 const SECRET_KEY = "smart_classroom_key_2026";
 
 app.use(cors());
