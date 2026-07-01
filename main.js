@@ -1,53 +1,81 @@
-const { app, BrowserWindow, session } = require('electron');
+const { app, BrowserWindow, session, shell } = require('electron');
 const path = require('path');
 
 app.commandLine.appendSwitch('ignore-gpu-blacklist');
 app.commandLine.appendSwitch('enable-gpu-rasterization');
 app.commandLine.appendSwitch('enable-zero-copy');
+app.userAgentFallback = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
+if (process.defaultApp) {
+    if (process.argv.length >= 2) {
+        app.setAsDefaultProtocolClient('smartclass', process.execPath, [path.resolve(process.argv[1])]);
+    }
+} else {
+    app.setAsDefaultProtocolClient('smartclass');
+}
+
+let mainWindow;
+const gotTheLock = app.requestSingleInstanceLock();
+
+if (!gotTheLock) {
+    app.quit();
+} else {
+    app.on('second-instance', (event, commandLine, workingDirectory) => {
+        if (mainWindow) {
+            if (mainWindow.isMinimized()) mainWindow.restore();
+            mainWindow.focus();
+
+            const url = commandLine.pop();
+            if (url && url.startsWith('smartclass://')) {
+                const params = url.replace('smartclass://', ''); 
+                if (params.startsWith('login')) {
+                    const search = params.substring(5);
+                    mainWindow.loadURL(`http://localhost:3000/${search}`);
+                }
+            }
+        }
+    });
+
+    app.whenReady().then(() => {
+        createWindow();
+        app.on('activate', () => {
+            if (BrowserWindow.getAllWindows().length === 0) createWindow();
+        });
+    });
+}
 
 function createWindow() {
-    // 建立瀏覽器視窗
-    const win = new BrowserWindow({
+    mainWindow = new BrowserWindow({
         width: 1280,
         height: 800,
         title: "Smart Classroom Focus Tracker",
-        autoHideMenuBar: true, // 隱藏上方的選單列讓畫面更像獨立軟體
+        autoHideMenuBar: true, 
         webPreferences: {
             nodeIntegration: false,    
             contextIsolation: true,    
-            backgroundThrottling: false, // 🚀 突破背景休眠限制
+            backgroundThrottling: false, 
             webSecurity: false
         }
     });
 
-    // 🚀 自動處理攝影機與媒體權限 (解決部分 Windows 系統卡權限問題)
-    session.defaultSession.setPermissionCheckHandler((webContents, permission) => {
-        if (permission === 'media' || permission === 'mediaMainFrameOnly') return true;
-        return true;
+    session.defaultSession.setPermissionCheckHandler(() => true);
+    session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => callback(true));
+
+    // 🚀 關鍵修改：攔截開啟外部瀏覽器時，偷偷加上 source=electron 暗號
+    mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+        if (url.includes('google-auth.html')) {
+            const finalUrl = url.includes('?') ? `${url}&source=electron` : `${url}?source=electron`;
+            shell.openExternal(finalUrl); 
+            return { action: 'deny' }; 
+        }
+        return { action: 'allow' };
     });
 
-    session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
-        if (permission === 'media') return callback(true);
-        callback(true);
+    mainWindow.loadURL('http://localhost:3000').catch(() => {
+        console.log("連線失敗");
     });
-
-    // 讀取進入點檔案
-    win.loadFile(path.join(__dirname, 'public/index.html'));
 }
 
-// 當 Electron 準備好時執行
-app.whenReady().then(() => {
-    createWindow();
-
-    app.on('activate', () => {
-        // 在 macOS 上，當點擊圖示且沒有視窗時重開一個
-        if (BrowserWindow.getAllWindows().length === 0) createWindow();
-    });
-});
-
-// 當所有視窗關閉時退出程式 (除了 Mac 系統外)
 app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') {
-        app.quit();
-    }
+    if (process.platform !== 'darwin') app.quit();
 });

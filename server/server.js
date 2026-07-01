@@ -4,44 +4,41 @@ const path = require('path');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
 
-// ☁️ 引入 Firebase Admin SDK (最新 V12+ 模組化寫法)
+// ☁️ 引入 Firebase Admin SDK
 const { initializeApp, cert } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
-const serviceAccount = require('./firebase-key.json'); // 確保這把私鑰檔案存在！
+const { getAuth } = require('firebase-admin/auth'); // 🚀 新增：用來驗證 Google Token
+const serviceAccount = require('./firebase-key.json'); 
 
 // ☁️ 初始化 Firebase 引擎
 initializeApp({
     credential: cert(serviceAccount)
 });
-const db = getFirestore(); // 取得 Firestore 資料庫實體
+const db = getFirestore();
 
 const app = express();
 const PORT = 3000;
 const SECRET_KEY = "smart_classroom_key_2026";
 
-// 中間件設定
 app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '../public')));
 
-// 輔助函式：生成隨機 6 碼
 function generateRoomCode() {
     return Math.random().toString(36).substring(2, 8).toUpperCase();
 }
 
 // ==========================================
-// A 區：帳號與安全管理 (NoSQL 版)
+// A 區：帳號與安全管理
 // ==========================================
 
 app.post('/api/register', async (req, res) => {
     const { username, password, display_name, role } = req.body;
     try {
-        // 1. 檢查帳號是否重複
         const usersRef = db.collection('Users');
         const snapshot = await usersRef.where('username', '==', username).get();
         if (!snapshot.empty) return res.status(400).json({ error: "帳號已被使用！" });
 
-        // 2. 密碼加密並寫入 (使用最新的 FieldValue)
         const hashedPassword = await bcrypt.hash(password, 10);
         await usersRef.add({ 
             username, 
@@ -65,7 +62,7 @@ app.post('/api/login', async (req, res) => {
 
         const userDoc = snapshot.docs[0];
         const user = userDoc.data();
-        const userId = userDoc.id; // NoSQL 自動生成的強大亂碼 ID
+        const userId = userDoc.id; 
 
         const isMatch = await bcrypt.compare(password, user.password);
         if (!isMatch) return res.status(401).json({ error: "密碼錯誤" });
@@ -73,6 +70,43 @@ app.post('/api/login', async (req, res) => {
         const token = jwt.sign({ id: userId, role: user.role }, SECRET_KEY, { expiresIn: '24h' });
         res.json({ token, role: user.role, display_name: user.display_name, user_id: userId, id: userId });
     } catch (e) { res.status(500).json({ error: "伺服器連線錯誤" }); }
+});
+
+// 🚀 新增：Google 登入專用 API
+app.post('/api/login/google', async (req, res) => {
+    const { idToken, role } = req.body;
+    try {
+        // 1. 透過 Firebase Admin 驗證前端傳來的 Google Token
+        const decodedToken = await getAuth().verifyIdToken(idToken);
+        const { uid, name, email } = decodedToken;
+
+        // 2. 檢查資料庫是否已經有這個 Google 帳號
+        const userRef = db.collection('Users').doc(uid);
+        const userDoc = await userRef.get();
+
+        let userRole = role || 'student'; // 預設身分
+
+        if (!userDoc.exists) {
+            // 自動註冊進資料庫
+            await userRef.set({
+                username: email,
+                display_name: name || 'Google User',
+                role: userRole,
+                created_at: FieldValue.serverTimestamp(),
+                auth_provider: 'google'
+            });
+        } else {
+            userRole = userDoc.data().role;
+        }
+
+        // 3. 簽發系統專用的 JWT Token
+        const token = jwt.sign({ id: uid, role: userRole }, SECRET_KEY, { expiresIn: '24h' });
+        res.json({ token, role: userRole, display_name: userDoc.exists ? userDoc.data().display_name : (name || 'Google User'), user_id: uid, id: uid });
+
+    } catch (e) {
+        console.error("Google 登入驗證失敗:", e);
+        res.status(401).json({ error: "Google 驗證失敗" });
+    }
 });
 
 app.put('/api/users/profile', async (req, res) => {
@@ -87,6 +121,11 @@ app.put('/api/users/profile', async (req, res) => {
         const userDoc = await userRef.get();
         
         if (!userDoc.exists) return res.status(404).json({ error: "找不到使用者" });
+        
+        // 🚀 防呆：如果是 Google 登入的帳號，可能沒有設定傳統密碼
+        if (userDoc.data().auth_provider === 'google' && !userDoc.data().password) {
+            return res.status(400).json({ error: "Google 登入帳號目前無法在此修改密碼，請透過 Google 更改。" });
+        }
         
         const isMatch = await bcrypt.compare(current_password, userDoc.data().password);
         if (!isMatch) return res.status(401).json({ error: "目前密碼輸入錯誤，驗證失敗" });
@@ -103,7 +142,7 @@ app.put('/api/users/profile', async (req, res) => {
 });
 
 // ==========================================
-// B 區：房間與課堂管理 (NoSQL 版)
+// B 區：房間與課堂管理
 // ==========================================
 
 app.post('/api/rooms/create', async (req, res) => {
@@ -229,7 +268,7 @@ app.get('/api/reports/:session_id', async (req, res) => {
 });
 
 // ==========================================
-// C 區：數據傳輸與戰情室 (雙軌寫入架構)
+// C 區：數據傳輸與戰情室
 // ==========================================
 
 app.post('/api/logs', async (req, res) => {
@@ -241,7 +280,6 @@ app.post('/api/logs', async (req, res) => {
         const roomData = roomDoc.data();
         if (roomData.status === 'ended') return res.status(403).json({ error: "ROOM_CLOSED" });
 
-        // 🚀 使用最新的 FieldValue 取得伺服器時間
         const serverTime = FieldValue.serverTimestamp();
         
         await db.collection('Focus_Logs').add({
@@ -293,10 +331,6 @@ app.get('/api/logs/:session_id', async (req, res) => {
         res.status(500).json({ error: "讀取失敗" }); 
     }
 });
-
-// ==========================================
-// 系統初始化與重啟防護
-// ==========================================
 
 async function cleanupGhostRooms() {
     try {
