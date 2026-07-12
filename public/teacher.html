@@ -231,12 +231,12 @@
                             <button class="btn btn-primary fw-bold shadow-sm rounded-pill px-4" onclick="exportPDF()">📥 匯出 PDF</button>
                         </div>
                         
-                        <div class="p-4 flex-grow-1 overflow-y-auto" id="reportContent" style="background: #ffffff; border-bottom-left-radius: 20px; border-bottom-right-radius: 20px;">
-                            <div class="text-center mb-5 d-none" id="pdfHeader">
-                                <h2 class="fw-bold text-dark" style="color: #0f172a !important;">SmartClassroom 課堂成績單</h2>
-                                <p class="text-secondary fs-5 mb-0" id="pdfSubtitle">--</p>
-                                <hr class="mt-4 mb-4">
-                            </div>
+                        <div class="text-center mb-5 d-none" id="pdfHeader">
+                            <h2 class="fw-bold text-dark mb-2" style="color: #0f172a !important;">SmartClassroom 課堂成績單</h2>
+                            <h3 class="fw-bold text-primary mb-3" id="pdfClassName">--</h3>
+                            <p class="text-secondary fs-5 mb-0" id="pdfSubtitle">--</p>
+                            <hr class="mt-4 mb-4">
+                        </div>
 
                             <div class="mb-4 p-3 rounded" style="background: rgba(15, 23, 42, 0.05); border: 1px solid rgba(0,0,0,0.1);">
                                 <h5 class="text-dark tech-font fw-bold mb-3"><span class="fs-4">📈</span> 課堂專注度走勢</h5>
@@ -606,6 +606,7 @@
         async function loadReport(sessionId, className, date) {
             document.getElementById('reportCard').style.display = 'flex';
             document.getElementById('reportTitle').innerText = `${className}`;
+            document.getElementById('pdfClassName').innerText = `課堂名稱：${className}`;
             document.getElementById('pdfSubtitle').innerText = `DATE: ${date}`;
 
             try {
@@ -646,12 +647,31 @@
             const element = document.getElementById('reportContent');
             const header = document.getElementById('pdfHeader');
             
+            // 🚀 抓取圖表與容器
+            const chartCanvas = document.getElementById('focusChart');
+            const chartContainer = chartCanvas.parentElement;
+            
+            // 🚀 關鍵修復：將 Canvas 轉換為靜態圖片 (Base64) 避免 PDF 截圖時變形溢出
+            const chartImg = document.createElement('img');
+            chartImg.src = chartCanvas.toDataURL('image/png', 1.0);
+            chartImg.style.width = '100%';
+            chartImg.style.height = '250px';
+            chartImg.id = 'tempChartImg';
+            
+            // 暫時隱藏 Canvas，顯示靜態圖片
+            chartCanvas.style.display = 'none';
+            chartContainer.appendChild(chartImg);
+
             header.classList.remove('d-none');
             element.style.background = "#ffffff";
             
+            // 🚀 取得課堂名稱，當作 PDF 的檔名
+            const classNameText = document.getElementById('pdfClassName').innerText.replace('課堂名稱：', '');
+            const safeClassName = classNameText || '未知課堂';
+
             const opt = {
                 margin:       15,
-                filename:     `專注度報表_${Date.now()}.pdf`,
+                filename:     `${safeClassName}_專注度報表_${Date.now()}.pdf`, // 檔名現在會顯示課堂名稱了！
                 image:        { type: 'jpeg', quality: 0.98 },
                 html2canvas:  { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
                 jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
@@ -660,15 +680,23 @@
             if (typeof html2pdf === 'undefined') {
                 showMessage("❌ PDF 套件載入失敗", false);
                 header.classList.add('d-none');
+                chartContainer.removeChild(chartImg);
+                chartCanvas.style.display = 'block';
                 return;
             }
 
             html2pdf().set(opt).from(element).save().then(() => {
                 header.classList.add('d-none');
+                // 🚀 匯出完成後，移除靜態圖片，把原本的 Canvas 變回來
+                chartContainer.removeChild(chartImg);
+                chartCanvas.style.display = 'block';
             }).catch(err => {
                 console.error("PDF Error:", err);
                 showMessage("❌ PDF 匯出發生錯誤", false);
                 header.classList.add('d-none');
+                // 發生錯誤也要記得復原
+                chartContainer.removeChild(chartImg);
+                chartCanvas.style.display = 'block';
             });
         }
 
