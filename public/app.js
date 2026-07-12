@@ -144,19 +144,51 @@ async function startAICamera(sessionId) {
             }
 
             // 🚨 活體偵測 (防照片作弊機制)
+            // ==========================================
+            // 🚨 活體偵測 (防照片作弊機制) - 修復閃退版
+            // ==========================================
+            
+            // 1. 宣告狀態鎖 (加在迴圈外層，避免每次重置)
+            if (typeof window.isCheatWarningActive === 'undefined') {
+                window.isCheatWarningActive = false;
+            }
+
             const timeSinceLastBlink = Date.now() - lastBlinkTime;
+            
+            // 2. 判斷是否觸發警告鎖
             if (timeSinceLastBlink > 20000) {
+                window.isCheatWarningActive = true; 
+            }
+
+            // 3. 如果鎖被啟動了，強制執行警告邏輯
+            if (window.isCheatWarningActive) {
                 userStatus = "Absent"; 
                 currentScore = 0;
                 smoothedScore = 0;
+                
+                // 強制顯示警告，並阻止其他邏輯關閉它
                 if (absentOverlay) {
-                    absentOverlay.innerHTML = '<h2 class="text-danger fw-bold">⚠️ 偵測到靜止畫面</h2><p class="text-white">請保持正常眨眼，勿使用照片遮擋</p>';
+                    absentOverlay.innerHTML = '<h2 class="text-danger fw-bold">⚠️ 偵測到靜止畫面</h2><p class="text-white">請看著鏡頭並「眨眼」以解除鎖定</p>';
                     absentOverlay.style.display = 'flex';
                 }
                 updateStatusBadge("⚠️ 疑似作弊", 0);
+
+                // 4. 解鎖條件：偵測到眨眼動作 (EAR 下降)
+                if (earScore < 0.22) {
+                    window.isCheatWarningActive = false; // 解除鎖定！
+                    lastBlinkTime = Date.now();          // 重置計時器
+                    if (absentOverlay) absentOverlay.style.display = 'none'; // 關閉警告
+                    if (typeof showMessage === 'function') showMessage("✅ 活體檢測通過，已恢復監控！", true);
+                }
+                
                 canvasCtx.restore();
-                return; 
-            } else {
+                return; // 鎖定狀態下，跳過後續常規分數計算
+            } 
+            // 5. 確保沒有鎖定時，不會出現奇怪的文字
+            else {
+                if (absentOverlay && absentOverlay.style.display === 'flex' && userStatus !== 'Absent') {
+                    absentOverlay.style.display = 'none';
+                }
                 if (absentOverlay) {
                     absentOverlay.innerHTML = '<h2 class="text-danger fw-bold">⚠️ 偵測不到人臉</h2><p class="text-white">請確保臉部在鏡頭範圍內</p>';
                 }
