@@ -301,7 +301,7 @@ function startSyncLoop() {
             return;
         }
         forceUploadStatus(userStatus, currentScore);
-    }, 5000);
+    }, 1000);
 }
 
 function handleBreak() {
