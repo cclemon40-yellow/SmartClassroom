@@ -94,7 +94,7 @@
                     statusEl.style.color = '#10b981';
                     statusEl.innerHTML = "✅ 驗證完成！請選擇接下來的操作：";
 
-                    // 🎯 選擇一：開啟桌面版
+                    // 選擇一：開啟桌面版
                     document.getElementById('openAppBtn').addEventListener('click', () => {
                         statusEl.style.color = '#3b82f6';
                         statusEl.innerHTML = "正在嘗試喚醒桌面版...<br><small>若無反應，請在上方點擊「允許」或確認軟體已開啟。</small>";
@@ -102,7 +102,7 @@
                         window.location.href = deepLink;
                     });
 
-                    // 🎯 選擇二：留在網頁版
+                    // 選擇二：留在網頁版
                     document.getElementById('stayWebBtn').addEventListener('click', () => {
                         statusEl.style.color = '#10b981';
                         statusEl.innerHTML = "正在進入網頁版系統...";

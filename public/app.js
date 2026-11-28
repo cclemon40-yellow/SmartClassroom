@@ -2,10 +2,10 @@ let faceMesh;
 let currentSessionId = null;
 
 // ==========================================
-// 狀態管理 (預設滿分，避免開局送0分)
+// 狀態管理 (預設滿分，避免開始送0分)
 // ==========================================
 let userStatus = "Focused";
-let currentScore = 100;    // 🚀 已修復：預設為 100，防止第一秒的幽靈 0 分
+let currentScore = 100;    // 預設為 100，防止第一秒 0 分
 let isOnBreak = false;
 let breakEndTime = 0;
 let breakCooldownTime = 0;
@@ -17,7 +17,7 @@ let lastBlinkTime = Date.now();
 let syncInterval = null;   
 let isRoomPaused = false; 
 
-// 🚀 新增：控制網格顯示的開關變數
+// 控制網格顯示的開關變數
 let showMesh = true;       
 
 // ==========================================
@@ -45,7 +45,7 @@ function getFocusPercentage(ear) {
     return Math.round(percent);
 }
 
-// 🚀 新增：切換網格顯示的函數
+// 切換網格顯示的函數
 function toggleMesh() {
     showMesh = !showMesh;
     const btn = document.getElementById('toggleMeshBtn');
@@ -55,7 +55,7 @@ function toggleMesh() {
 }
 
 // ==========================================
-// 📷 攝影機與 AI 引擎初始化
+// 攝影機與 AI 引擎初始化
 // ==========================================
 
 async function startAICamera(sessionId) {
@@ -65,7 +65,7 @@ async function startAICamera(sessionId) {
 
     currentSessionId = sessionId;
     
-    // 🚀 已修復：每次進教室，強制重置所有全域變數，洗白上一堂課的殘留狀態
+    // 每次進教室，強制重置所有全域變數，洗白上一堂課的殘留狀態
     userStatus = "Focused";
     currentScore = 100;     
     smoothedScore = 100;
@@ -118,7 +118,7 @@ async function startAICamera(sessionId) {
             drawOverlay(canvasCtx, currentBreakText, "#ffc107");
         } else if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
 
-            // 🚀 已修復：如果是剛進教室或剛回座位，重置作弊計時器
+            // 🚀 如果是剛進教室或剛回座位，重置作弊計時器
             if (currentScore === 0 || absentCounter > 15) {
                 lastBlinkTime = Date.now();
             }
@@ -128,7 +128,7 @@ async function startAICamera(sessionId) {
 
             const landmarks = results.multiFaceLandmarks[0];
             
-            // 🚀 新增：只有當 showMesh 是 true 時，才把網格畫上去！
+            // 只有當 showMesh 是 true 時，才把網格畫上去！
             if (showMesh) {
                 drawConnectors(canvasCtx, landmarks, FACEMESH_TESSELATION, { color: '#C0C0C070', lineWidth: 1 });
             }
@@ -143,9 +143,8 @@ async function startAICamera(sessionId) {
                 sleepCounter = 0;
             }
 
-            // 🚨 活體偵測 (防照片作弊機制)
             // ==========================================
-            // 🚨 活體偵測 (防照片作弊機制) - 修復閃退版
+            // 🚨 活體偵測
             // ==========================================
             
             // 1. 宣告狀態鎖 (加在迴圈外層，避免每次重置)
@@ -232,7 +231,7 @@ async function startAICamera(sessionId) {
         videoElement.srcObject = stream;
 
         videoElement.onloadeddata = () => {
-            // 🚀 已修復：解除綁定，防止搶跑與雙重觸發 Bug
+            // 解除綁定，防止搶跑與雙重觸發 Bug
             videoElement.onloadeddata = null; 
 
             videoElement.play();

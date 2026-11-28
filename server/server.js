@@ -4,17 +4,17 @@ const path = require('path');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
 
-// ☁️ 引入 Firebase Admin SDK
+// 引入 Firebase Admin SDK
 const { initializeApp, cert } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { getAuth } = require('firebase-admin/auth'); 
 const fs = require('fs');
 
-// 🚀 強制去根目錄讀取 Render 放入的金鑰檔案 (修復崩潰問題)
+// 強制去根目錄讀取 Render 放入的金鑰檔案 (修復崩潰問題)
 const keyPath = path.join(process.cwd(), 'firebase-key.json');
 const serviceAccount = JSON.parse(fs.readFileSync(keyPath, 'utf8'));
 
-// ☁️ 初始化 Firebase 引擎
+// 初始化 Firebase 引擎
 initializeApp({
     credential: cert(serviceAccount)
 });
@@ -24,7 +24,7 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const SECRET_KEY = "smart_classroom_key_2026";
 
-// 🌐 允許跨網域請求 (CORS)
+// 允許跨網域請求 (CORS)
 app.use(cors({
     origin: ['http://localhost:3000', 'https://smartclassroom-326o.onrender.com'], 
     credentials: true
@@ -37,7 +37,7 @@ function generateRoomCode() {
 }
 
 // ==========================================
-// A 區：帳號與安全管理
+// 帳號與安全管理
 // ==========================================
 
 app.post('/api/register', async (req, res) => {
@@ -144,7 +144,7 @@ app.put('/api/users/profile', async (req, res) => {
 });
 
 // ==========================================
-// B 區：房間、課堂與報表管理
+// 房間、課堂與報表管理
 // ==========================================
 
 app.post('/api/rooms/create', async (req, res) => {
@@ -219,7 +219,7 @@ app.get('/api/history/rooms', async (req, res) => {
     }
 });
 
-// 📊 報表 API 1：學生個人平均分數 (給表格使用)
+// 報表 API 1：學生個人平均分數 (給表格使用)
 app.get('/api/reports/:session_id', async (req, res) => {
     const sessionId = req.params.session_id;
     try {
@@ -263,7 +263,7 @@ app.get('/api/reports/:session_id', async (req, res) => {
     }
 });
 
-// 📈 報表 API 2：全班時間軸走勢圖 (給 Chart.js 使用)
+// 報表 API 2：全班時間軸走勢圖 (給 Chart.js 使用)
 app.get('/api/reports/:session_id/timeline', async (req, res) => {
     const sessionId = req.params.session_id;
 
@@ -315,7 +315,7 @@ app.get('/api/reports/:session_id/timeline', async (req, res) => {
 });
 
 // ==========================================
-// C 區：數據傳輸與戰情室
+// 數據傳輸與戰情室
 // ==========================================
 
 app.post('/api/logs', async (req, res) => {
