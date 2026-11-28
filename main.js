@@ -61,7 +61,7 @@ function createWindow() {
     session.defaultSession.setPermissionCheckHandler(() => true);
     session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => callback(true));
 
-    // 🚀 關鍵修改：攔截開啟外部瀏覽器時，偷偷加上 source=electron 暗號
+    // 攔截開啟外部瀏覽器時，偷偷加上 source=electron 暗號
     mainWindow.webContents.setWindowOpenHandler(({ url }) => {
         if (url.includes('google-auth.html')) {
             const finalUrl = url.includes('?') ? `${url}&source=electron` : `${url}?source=electron`;
