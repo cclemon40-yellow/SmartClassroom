@@ -36,8 +36,8 @@ function calculateEAR(landmarks) {
 }
 
 function getFocusPercentage(ear) {
-    const minEAR = 0.14; 
-    const maxEAR = 0.25; // 🚀 已修復：調降滿分標準，貼近亞洲人眼型
+    const minEAR = 0.14;
+    const maxEAR = 0.25;
 
     let percent = ((ear - minEAR) / (maxEAR - minEAR)) * 100;
     if (percent > 100) percent = 100;
