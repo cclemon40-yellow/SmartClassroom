@@ -650,7 +650,7 @@
                 // 1. 準備匯出：顯示表頭
                 header.classList.remove('d-none');
                 
-                // 2. 將 Canvas 轉為靜態圖片 (修復圖表溢出)
+                // 2. 將 Canvas 轉為靜態圖片
                 if (chartCanvas) {
                     chartImg = document.createElement('img');
                     chartImg.src = chartCanvas.toDataURL('image/png', 1.0);
