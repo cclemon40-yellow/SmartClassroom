@@ -554,6 +554,11 @@
             }
         }
 
+        // 前端報表快取（已結束課程在同一視窗內重開免再發請求）
+        const MAX_CLIENT_REPORT_CACHE = 50;
+        const clientReportCache = new Map();
+        let latestReportRequestId = 0;
+
         document.getElementById('history-tab').addEventListener('click', async () => {
             document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
             document.getElementById('history-tab').classList.add('active');
@@ -587,7 +592,7 @@
                     btn.onclick = () => {
                         document.querySelectorAll('#historyList button').forEach(b => b.classList.remove('active'));
                         btn.classList.add('active');
-                        loadReport(room.session_id, room.class_name, date);
+                        loadReport(room.session_id, room.class_name, date, room.status);
                     };
                     list.appendChild(btn);
                 });
@@ -599,44 +604,91 @@
             document.getElementById('live-tab').classList.add('active');
         });
 
-        async function loadReport(sessionId, className, date) {
+        function renderReportContent(reports, timeline) {
+            const tbody = document.getElementById('reportTableBody');
+            tbody.innerHTML = '';
+
+            if (!reports || reports.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="3" class="text-muted py-5 fs-5">本堂課無學生紀錄</td></tr>';
+                renderFocusChart(timeline || { labels: [], dataPoints: [] });
+                return;
+            }
+
+            reports.forEach(r => {
+                let scoreColor = r.avg_score >= 80 ? '#10b981' : (r.avg_score < 60 ? '#ef4444' : '#f59e0b');
+                let statusIcon = '✅';
+                let statusText = r.final_status || '未知';
+
+                if (statusText === 'Absent' || statusText === 'Offline') { statusIcon = '❌'; statusText = '異常離線'; }
+                else if (statusText === 'On_Break' || statusText === 'Class_Paused') { statusIcon = '☕'; statusText = '休息中'; }
+                else if (statusText === 'Left') { statusIcon = '🚪'; statusText = '主動離開'; }
+                else if (statusText === 'Focused') { statusText = '專注中'; }
+                else if (statusText === 'Sleeping') { statusIcon = '💤'; statusText = '睡著了'; }
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="fw-bold fs-5 text-dark">${r.display_name}</td>
+                        <td class="fw-bold fs-4 tech-font" style="color: ${scoreColor}">${r.avg_score}%</td>
+                        <td class="text-secondary fs-6">${statusIcon} ${statusText}</td>
+                    </tr>
+                `;
+            });
+
+            if (timeline) {
+                renderFocusChart(timeline);
+            }
+        }
+
+        async function loadReport(sessionId, className, date, roomStatus) {
+            const requestId = ++latestReportRequestId;
             document.getElementById('reportCard').style.display = 'flex';
             document.getElementById('reportTitle').innerText = `${className}`;
             document.getElementById('pdfClassName').innerText = `課堂名稱：${className}`;
             document.getElementById('pdfSubtitle').innerText = `DATE: ${date}`;
 
+            if (roomStatus === 'ended' && clientReportCache.has(sessionId)) {
+                const cached = clientReportCache.get(sessionId);
+                renderReportContent(cached.reports, cached.timeline);
+                return;
+            }
+
+            const tbody = document.getElementById('reportTableBody');
+            tbody.innerHTML = '<tr><td colspan="3" class="text-muted py-5 fs-5">載入中...</td></tr>';
+
             try {
-                const res = await fetch(`https://smartclassroom-326o.onrender.com/api/reports/${sessionId}`);
-                const reports = await res.json();
-                const tbody = document.getElementById('reportTableBody');
-                tbody.innerHTML = '';
-                
-                if(reports.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="3" class="text-muted py-5 fs-5">本堂課無學生紀錄</td></tr>';
+                const res = await fetch(`https://smartclassroom-326o.onrender.com/api/reports/${sessionId}?includeTimeline=true`);
+                const data = await res.json();
+
+                // 若使用者已切換到其他課程，忽略較慢回傳的舊結果
+                if (requestId !== latestReportRequestId) return;
+
+                if (!res.ok) {
+                    console.error("無法載入報表:", data.error);
+                    tbody.innerHTML = '<tr><td colspan="3" class="text-danger py-5 fs-5">報表載入失敗，請稍後再試</td></tr>';
                     return;
                 }
 
-                reports.forEach(r => {
-                    let scoreColor = r.avg_score >= 80 ? '#10b981' : (r.avg_score < 60 ? '#ef4444' : '#f59e0b');
-                    let statusIcon = '✅';
-                    let statusText = r.final_status || '未知';
-                    
-                    if(statusText === 'Absent' || statusText === 'Offline') { statusIcon = '❌'; statusText = '異常離線'; }
-                    else if(statusText === 'On_Break' || statusText === 'Class_Paused') { statusIcon = '☕'; statusText = '休息中'; }
-                    else if(statusText === 'Left') { statusIcon = '🚪'; statusText = '主動離開'; }
-                    else if(statusText === 'Focused') { statusText = '專注中'; }
-                    else if(statusText === 'Sleeping') { statusIcon = '💤'; statusText = '睡著了'; }
-                    
-                    tbody.innerHTML += `
-                        <tr>
-                            <td class="fw-bold fs-5 text-dark">${r.display_name}</td>
-                            <td class="fw-bold fs-4 tech-font" style="color: ${scoreColor}">${r.avg_score}%</td>
-                            <td class="text-secondary fs-6">${statusIcon} ${statusText}</td>
-                        </tr>
-                    `;
-                });
-                loadFocusChart(sessionId);
-            } catch (error) { console.error("無法載入報表", error); }
+                // 相容新格式 { reports, timeline, room_status } 與舊版陣列格式
+                const reports = Array.isArray(data) ? data : (data.reports || []);
+                const timeline = Array.isArray(data) ? null : data.timeline;
+                const resolvedStatus = Array.isArray(data) ? roomStatus : (data.room_status || roomStatus);
+
+                renderReportContent(reports, timeline);
+
+                if (timeline && resolvedStatus === 'ended') {
+                    if (!clientReportCache.has(sessionId) && clientReportCache.size >= MAX_CLIENT_REPORT_CACHE) {
+                        const oldestKey = clientReportCache.keys().next().value;
+                        clientReportCache.delete(oldestKey);
+                    }
+                    clientReportCache.set(sessionId, { reports, timeline });
+                } else if (!timeline) {
+                    loadFocusChart(sessionId, requestId);
+                }
+            } catch (error) {
+                if (requestId !== latestReportRequestId) return;
+                console.error("無法載入報表", error);
+                tbody.innerHTML = '<tr><td colspan="3" class="text-danger py-5 fs-5">報表載入失敗，請稍後再試</td></tr>';
+            }
         }
 
         async function exportPDF() {
@@ -710,43 +762,48 @@
         
         let focusChartInstance = null; 
 
-        async function loadFocusChart(sessionId) {
+        function renderFocusChart(data) {
+            const ctx = document.getElementById('focusChart').getContext('2d');
+
+            // 如果已經有舊圖，先銷毀避免重疊閃爍
+            if (focusChartInstance) focusChartInstance.destroy();
+
+            // 繪製折線圖
+            focusChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.labels || [],
+                    datasets: [{
+                        label: '全班平均專注度 (%)',
+                        data: data.dataPoints || [],
+                        borderColor: '#3b82f6',
+                        backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.4,
+                        pointBackgroundColor: '#10b981',
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    scales: {
+                        y: { beginAtZero: true, max: 100 }
+                    }
+                }
+            });
+        }
+
+        async function loadFocusChart(sessionId, requestId) {
             try {
                 const res = await fetch(`https://smartclassroom-326o.onrender.com/api/reports/${sessionId}/timeline`);
                 const data = await res.json();
 
+                if (requestId !== undefined && requestId !== latestReportRequestId) return;
                 if (!res.ok) return console.error("無法載入走勢圖:", data.error);
 
-                const ctx = document.getElementById('focusChart').getContext('2d');
-        
-                // 如果已經有舊圖，先銷毀避免重疊閃爍
-                if (focusChartInstance) focusChartInstance.destroy();
-
-                // 繪製折線圖
-                focusChartInstance = new Chart(ctx, {
-                    type: 'line',
-                    data: {
-                        labels: data.labels, 
-                        datasets: [{
-                            label: '全班平均專注度 (%)',
-                            data: data.dataPoints,
-                            borderColor: '#3b82f6', 
-                            backgroundColor: 'rgba(59, 130, 246, 0.2)', 
-                            borderWidth: 2,
-                            fill: true, 
-                            tension: 0.4, 
-                            pointBackgroundColor: '#10b981', 
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        animation: false,
-                        scales: {
-                            y: { beginAtZero: true, max: 100 }
-                        }
-                    }
-                });
+                renderFocusChart(data);
             } catch (error) {
                 console.error("繪製圖表發生錯誤:", error);
             }
