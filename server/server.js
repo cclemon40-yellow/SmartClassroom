@@ -24,6 +24,163 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const SECRET_KEY = "smart_classroom_key_2026";
 
+// 台北時區格式化器（供報表時間軸重複使用）
+const taipeiFormatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Taipei',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+});
+
+// 報表與使用者名稱記憶體快取
+const MAX_REPORT_CACHE_SIZE = 100;
+const ACTIVE_REPORT_CACHE_TTL_MS = 10 * 1000; // 進行中課程快取 10 秒，避免重複掃描
+const reportCache = new Map(); // sessionId -> { data, isFinal, expiresAt }
+const reportInFlight = new Map(); // sessionId -> Promise (合併同時發起的重複查詢)
+const MAX_USER_CACHE_SIZE = 500;
+const userNameCache = new Map(); // uid -> display_name
+
+function setCachedUserName(uid, displayName) {
+    if (!userNameCache.has(uid) && userNameCache.size >= MAX_USER_CACHE_SIZE) {
+        const oldestKey = userNameCache.keys().next().value;
+        userNameCache.delete(oldestKey);
+    }
+    userNameCache.set(uid, displayName);
+}
+
+async function getUserDisplayName(uid) {
+    if (userNameCache.has(uid)) {
+        return userNameCache.get(uid);
+    }
+    const userDoc = await db.collection('Users').doc(uid).get();
+    if (!userDoc.exists) {
+        return '未知';
+    }
+    const displayName = userDoc.data().display_name || '未知';
+    setCachedUserName(uid, displayName);
+    return displayName;
+}
+
+function setCachedReport(sessionId, data, isFinal) {
+    if (!reportCache.has(sessionId) && reportCache.size >= MAX_REPORT_CACHE_SIZE) {
+        const oldestKey = reportCache.keys().next().value;
+        reportCache.delete(oldestKey);
+    }
+    reportCache.set(sessionId, {
+        data,
+        isFinal,
+        expiresAt: isFinal ? Infinity : Date.now() + ACTIVE_REPORT_CACHE_TTL_MS
+    });
+}
+
+async function getSessionReportData(sessionId) {
+    const now = Date.now();
+    const cached = reportCache.get(sessionId);
+    if (cached && (cached.isFinal || cached.expiresAt > now)) {
+        return cached.data;
+    }
+    if (cached && !cached.isFinal) {
+        reportCache.delete(sessionId);
+    }
+
+    if (reportInFlight.has(sessionId)) {
+        return reportInFlight.get(sessionId);
+    }
+
+    const task = (async () => {
+        const roomDoc = await db.collection('Rooms').doc(sessionId).get();
+        if (!roomDoc.exists) {
+            const err = new Error("找不到房間");
+            err.statusCode = 404;
+            throw err;
+        }
+
+        const roomStatus = roomDoc.data().status;
+        // 只查詢一次 Focus_Logs，同時計算個人平均與全班時間軸
+        const logsSnap = await db.collection('Focus_Logs').where('session_id', '==', sessionId).get();
+
+        const studentStats = {};
+        const rawLogs = [];
+
+        logsSnap.forEach(doc => {
+            const data = doc.data();
+            const uid = data.user_id;
+
+            if (!studentStats[uid]) {
+                studentStats[uid] = { sum: 0, count: 0, lastTime: 0, finalStatus: '未知' };
+            }
+            if (data.score !== null && data.score !== undefined) {
+                studentStats[uid].sum += data.score;
+                studentStats[uid].count += 1;
+            }
+            const logTime = data.timestamp ? data.timestamp.toDate().getTime() : 0;
+            if (logTime >= studentStats[uid].lastTime) {
+                studentStats[uid].lastTime = logTime;
+                studentStats[uid].finalStatus = data.status;
+            }
+
+            if (data.score !== null && data.score !== undefined && data.timestamp) {
+                rawLogs.push({
+                    score: data.score,
+                    time: data.timestamp.toDate()
+                });
+            }
+        });
+
+        const reports = await Promise.all(
+            Object.entries(studentStats).map(async ([uid, stats]) => {
+                const displayName = await getUserDisplayName(uid);
+                const avgScore = stats.count > 0 ? Math.round(stats.sum / stats.count) : 0;
+                return {
+                    user_id: uid,
+                    display_name: displayName,
+                    avg_score: avgScore,
+                    final_status: stats.finalStatus
+                };
+            })
+        );
+
+        rawLogs.sort((a, b) => a.time - b.time);
+
+        const timeData = new Map();
+        rawLogs.forEach(log => {
+            const timeKey = taipeiFormatter.format(log.time);
+
+            if (!timeData.has(timeKey)) {
+                timeData.set(timeKey, { sum: 0, count: 0 });
+            }
+            const stats = timeData.get(timeKey);
+            stats.sum += log.score;
+            stats.count += 1;
+        });
+
+        const labels = [];
+        const dataPoints = [];
+        timeData.forEach((stats, timeKey) => {
+            labels.push(timeKey);
+            dataPoints.push(Math.round((stats.sum / stats.count) * 10) / 10);
+        });
+
+        const result = {
+            reports,
+            timeline: { labels, dataPoints },
+            room_status: roomStatus
+        };
+
+        // 已結束課程資料不會再變動，永久快取（受 MAX_REPORT_CACHE_SIZE 上限保護）
+        setCachedReport(sessionId, result, roomStatus === 'ended');
+
+        return result;
+    })();
+
+    reportInFlight.set(sessionId, task);
+    try {
+        return await task;
+    } finally {
+        reportInFlight.delete(sessionId);
+    }
+}
+
 // 允許跨網域請求 (CORS)
 app.use(cors({
     origin: ['http://localhost:3000', 'https://smartclassroom-326o.onrender.com'],
@@ -139,6 +296,15 @@ app.put('/api/users/profile', async (req, res) => {
         if (Object.keys(updates).length === 0) return res.status(400).json({ error: "沒有提供要修改的內容" });
 
         await userRef.update(updates);
+        if (display_name) {
+            setCachedUserName(targetId, display_name);
+            // 清除包含該使用者的報表快取，確保下次開啟顯示新名稱
+            for (const [sid, entry] of reportCache.entries()) {
+                if (entry.data.reports.some(r => r.user_id === targetId)) {
+                    reportCache.delete(sid);
+                }
+            }
+        }
         res.json({ message: "資料修改成功！請記住您的新密碼。" });
     } catch (e) { res.status(500).json({ error: "資料庫寫入失敗" }); }
 });
@@ -183,6 +349,7 @@ app.post('/api/rooms/end', async (req, res) => {
             status: 'ended',
             room_code: null
         });
+        reportCache.delete(session_id);
         res.json({ message: "課程已結束，代碼已回收" });
     } catch (e) { res.status(500).json({ error: "結課失敗" }); }
 });
@@ -219,101 +386,33 @@ app.get('/api/history/rooms', async (req, res) => {
     }
 });
 
-// 報表 API 1：學生個人平均分數 (給表格使用)
+// 報表 API 1：合併查詢（加 ?includeTimeline=true 時一次回傳表格 + 時間軸；未加則維持原陣列格式相容舊前端）
 app.get('/api/reports/:session_id', async (req, res) => {
     const sessionId = req.params.session_id;
+    const includeTimeline = req.query.includeTimeline === 'true';
+
     try {
-        const logsSnap = await db.collection('Focus_Logs').where('session_id', '==', sessionId).get();
-        const studentStats = {};
-
-        logsSnap.forEach(doc => {
-            const data = doc.data();
-            const uid = data.user_id;
-            if (!studentStats[uid]) {
-                studentStats[uid] = { sum: 0, count: 0, lastTime: 0, finalStatus: '未知' };
-            }
-            if (data.score !== null) {
-                studentStats[uid].sum += data.score;
-                studentStats[uid].count += 1;
-            }
-            const logTime = data.timestamp ? data.timestamp.toDate().getTime() : 0;
-            if (logTime >= studentStats[uid].lastTime) {
-                studentStats[uid].lastTime = logTime;
-                studentStats[uid].finalStatus = data.status;
-            }
-        });
-
-        const results = [];
-        for (const [uid, stats] of Object.entries(studentStats)) {
-            const userDoc = await db.collection('Users').doc(uid).get();
-            const displayName = userDoc.exists ? userDoc.data().display_name : '未知';
-            const avgScore = stats.count > 0 ? Math.round(stats.sum / stats.count) : 0;
-
-            results.push({
-                user_id: uid,
-                display_name: displayName,
-                avg_score: avgScore,
-                final_status: stats.finalStatus
-            });
+        const result = await getSessionReportData(sessionId);
+        if (includeTimeline) {
+            return res.json(result);
         }
-        res.json(results);
+        return res.json(result.reports);
     } catch (e) {
+        if (e.statusCode === 404) return res.status(404).json({ error: e.message });
         console.error(e);
         res.status(500).json({ error: "讀取報表失敗" });
     }
 });
 
-// 報表 API 2：全班時間軸走勢圖 (給 Chart.js 使用)
+// 報表 API 2：全班時間軸走勢圖（共用同一份快取，不再重複掃描 Focus_Logs）
 app.get('/api/reports/:session_id/timeline', async (req, res) => {
     const sessionId = req.params.session_id;
 
     try {
-        const logsSnap = await db.collection('Focus_Logs').where('session_id', '==', sessionId).get();
-
-        const rawLogs = [];
-        logsSnap.forEach(doc => {
-            const data = doc.data();
-            if (data.score !== null && data.timestamp) {
-                rawLogs.push({
-                    score: data.score,
-                    time: data.timestamp.toDate()
-                });
-            }
-        });
-
-        rawLogs.sort((a, b) => a.time - b.time);
-
-        const timeData = new Map();
-
-        const taipeiFormatter = new Intl.DateTimeFormat('en-GB', {
-            timeZone: 'Asia/Taipei',
-            hour: '2-digit',
-            minute: '2-digit',
-            hourCycle: 'h23'
-        });
-
-        rawLogs.forEach(log => {
-            const timeKey = taipeiFormatter.format(log.time);
-
-            if (!timeData.has(timeKey)) {
-                timeData.set(timeKey, { sum: 0, count: 0 });
-            }
-            const stats = timeData.get(timeKey);
-            stats.sum += log.score;
-            stats.count += 1;
-        });
-
-        const labels = [];
-        const dataPoints = [];
-
-        timeData.forEach((stats, timeKey) => {
-            labels.push(timeKey);
-            dataPoints.push(Math.round((stats.sum / stats.count) * 10) / 10);
-        });
-
-        res.json({ labels, dataPoints });
-
+        const result = await getSessionReportData(sessionId);
+        return res.json(result.timeline);
     } catch (e) {
+        if (e.statusCode === 404) return res.status(404).json({ error: e.message });
         console.error(e);
         res.status(500).json({ error: "生成時間軸數據失敗" });
     }
@@ -392,6 +491,7 @@ async function cleanupGhostRooms() {
             batch.update(doc.ref, { status: 'ended', room_code: null });
         });
         await batch.commit();
+        snapshot.docs.forEach(doc => reportCache.delete(doc.id));
         if (!snapshot.empty) console.log(`🧹 系統重啟：已清理 ${snapshot.size} 間幽靈教室`);
     } catch (e) {
         console.error("清理幽靈教室失敗", e);
