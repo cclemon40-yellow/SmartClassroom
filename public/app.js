@@ -10,15 +10,15 @@ let isOnBreak = false;
 let breakEndTime = 0;
 let breakCooldownTime = 0;
 let currentBreakText = "";
-let smoothedScore = 100;   
-let sleepCounter = 0;      
-let absentCounter = 0;  
-let lastBlinkTime = Date.now(); 
-let syncInterval = null;   
-let isRoomPaused = false; 
+let smoothedScore = 100;
+let sleepCounter = 0;
+let noFaceStartTime = null;
+let lastBlinkTime = Date.now();
+let syncInterval = null;
+let isRoomPaused = false;
 
 // 控制網格顯示的開關變數
-let showMesh = true;       
+let showMesh = true;
 
 // ==========================================
 // 核心演算法：EAR (眼睛長寬比) 與分數轉換
@@ -64,14 +64,14 @@ async function startAICamera(sessionId) {
     window.exports = undefined;
 
     currentSessionId = sessionId;
-    
+
     // 每次進教室，強制重置所有全域變數，洗白上一堂課的殘留狀態
     userStatus = "Focused";
-    currentScore = 100;     
+    currentScore = 100;
     smoothedScore = 100;
     sleepCounter = 0;
-    absentCounter = 0;
-    lastBlinkTime = Date.now(); 
+    noFaceStartTime = null;
+    lastBlinkTime = Date.now();
     isOnBreak = false;
     isRoomPaused = false;
     showMesh = true; // 進教室預設顯示網格確認對焦
@@ -104,30 +104,32 @@ async function startAICamera(sessionId) {
         canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
 
         if (isRoomPaused) {
+            noFaceStartTime = null;
             userStatus = "Class_Paused";
             if (absentOverlay) absentOverlay.style.display = 'none';
             drawOverlay(canvasCtx, "⏸️ 課程已暫停，請休息", "#17a2b8");
             updateStatusBadge("Class_Paused", null);
             canvasCtx.restore();
-            return; 
+            return;
         }
 
         if (isOnBreak) {
+            noFaceStartTime = null;
             userStatus = "On_Break";
             if (absentOverlay) absentOverlay.style.display = 'none';
             drawOverlay(canvasCtx, currentBreakText, "#ffc107");
         } else if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
 
             // 🚀 如果是剛進教室或剛回座位，重置作弊計時器
-            if (currentScore === 0 || absentCounter > 15) {
+            if (currentScore === 0) {
                 lastBlinkTime = Date.now();
             }
 
-            absentCounter = 0;
+            noFaceStartTime = null;
             if (absentOverlay) absentOverlay.style.display = 'none';
 
             const landmarks = results.multiFaceLandmarks[0];
-            
+
             // 只有當 showMesh 是 true 時，才把網格畫上去！
             if (showMesh) {
                 drawConnectors(canvasCtx, landmarks, FACEMESH_TESSELATION, { color: '#C0C0C070', lineWidth: 1 });
@@ -138,7 +140,7 @@ async function startAICamera(sessionId) {
 
             if (earScore < 0.22) {
                 sleepCounter++;
-                lastBlinkTime = Date.now(); 
+                lastBlinkTime = Date.now();
             } else {
                 sleepCounter = 0;
             }
@@ -146,25 +148,25 @@ async function startAICamera(sessionId) {
             // ==========================================
             // 🚨 活體偵測
             // ==========================================
-            
+
             // 1. 宣告狀態鎖 (加在迴圈外層，避免每次重置)
             if (typeof window.isCheatWarningActive === 'undefined') {
                 window.isCheatWarningActive = false;
             }
 
             const timeSinceLastBlink = Date.now() - lastBlinkTime;
-            
+
             // 2. 判斷是否觸發警告鎖
             if (timeSinceLastBlink > 20000) {
-                window.isCheatWarningActive = true; 
+                window.isCheatWarningActive = true;
             }
 
             // 3. 如果鎖被啟動了，強制執行警告邏輯
             if (window.isCheatWarningActive) {
-                userStatus = "Absent"; 
+                userStatus = "Absent";
                 currentScore = 0;
                 smoothedScore = 0;
-                
+
                 // 強制顯示警告，並阻止其他邏輯關閉它
                 if (absentOverlay) {
                     absentOverlay.innerHTML = '<h2 class="text-danger fw-bold">⚠️ 偵測到靜止畫面</h2><p class="text-white">請看著鏡頭並「眨眼」以解除鎖定</p>';
@@ -179,10 +181,10 @@ async function startAICamera(sessionId) {
                     if (absentOverlay) absentOverlay.style.display = 'none'; // 關閉警告
                     if (typeof showMessage === 'function') showMessage("✅ 活體檢測通過，已恢復監控！", true);
                 }
-                
+
                 canvasCtx.restore();
                 return; // 鎖定狀態下，跳過後續常規分數計算
-            } 
+            }
             // 5. 確保沒有鎖定時，不會出現奇怪的文字
             else {
                 if (absentOverlay && absentOverlay.style.display === 'flex' && userStatus !== 'Absent') {
@@ -198,13 +200,13 @@ async function startAICamera(sessionId) {
             }
 
             if (instantScore >= currentScore) {
-                smoothedScore = (smoothedScore * 0.5) + (instantScore * 0.5); 
+                smoothedScore = (smoothedScore * 0.5) + (instantScore * 0.5);
             } else {
-                smoothedScore = (smoothedScore * 0.95) + (instantScore * 0.05); 
+                smoothedScore = (smoothedScore * 0.95) + (instantScore * 0.05);
             }
             currentScore = Math.round(smoothedScore);
 
-            if (sleepCounter >= 15) { 
+            if (sleepCounter >= 15) {
                 userStatus = "Sleeping";
             } else {
                 userStatus = "Focused";
@@ -212,12 +214,14 @@ async function startAICamera(sessionId) {
             updateStatusBadge(userStatus, currentScore);
 
         } else {
-            absentCounter++;
-            if (absentCounter > 15) {
+            if (noFaceStartTime === null) {
+                noFaceStartTime = Date.now();
+            }
+            if (Date.now() - noFaceStartTime >= 3000) {
                 if (absentOverlay) absentOverlay.style.display = 'flex';
                 userStatus = "Absent";
                 currentScore = 0;
-                smoothedScore = 0; 
+                smoothedScore = 0;
                 updateStatusBadge("Absent", 0);
             }
         }
@@ -232,14 +236,14 @@ async function startAICamera(sessionId) {
 
         videoElement.onloadeddata = () => {
             // 解除綁定，防止搶跑與雙重觸發 Bug
-            videoElement.onloadeddata = null; 
+            videoElement.onloadeddata = null;
 
             videoElement.play();
             console.log("攝影機已就緒，啟動高速 AI 渲染迴圈...");
 
             async function aiLoop() {
-                if (!currentSessionId) return; 
-                updateTimers(); 
+                if (!currentSessionId) return;
+                updateTimers();
                 try {
                     if (videoElement.readyState >= 2) {
                         await faceMesh.send({ image: videoElement });
@@ -248,7 +252,7 @@ async function startAICamera(sessionId) {
                 requestAnimationFrame(aiLoop);
             }
 
-            aiLoop(); 
+            aiLoop();
             startSyncLoop();
         };
     } catch (err) {
@@ -284,9 +288,9 @@ async function forceUploadStatus(status, score) {
 }
 
 function handleClassEnded() {
-    if (!currentSessionId) return; 
-    currentSessionId = null; 
-    if (syncInterval) clearInterval(syncInterval); 
+    if (!currentSessionId) return;
+    currentSessionId = null;
+    if (syncInterval) clearInterval(syncInterval);
     alert("👨‍🏫 老師已結束本堂課程，辛苦了！將返回大廳。");
     window.location.reload();
 }
